@@ -66,6 +66,8 @@ const createAutoDriveState = () => ({
   shotCount: 0,
   possessionTimer: 0,
   flickCooldown: 0,
+  trickCooldown: 0,
+  trickTimer: 0,
 });
 const autoDriveStates = {
   blue: createAutoDriveState(),
@@ -810,6 +812,10 @@ function getPilotPlan(car, attackDirection, defendGoal = false) {
   const desiredVelocity = clamp(targetDelta * 3.4, -820, 820);
   const overshooting = Math.sign(car.vx) === Math.sign(targetDelta) &&
     Math.abs(car.vx) > Math.abs(desiredVelocity) + 120;
+  const closingSpeed = car.vx * Math.sign(targetDelta);
+  const needsGroundBoost = Math.abs(targetDelta) > 220 && closingSpeed < 560 && !overshooting;
+  const needsAerialBoost = !car.grounded && distance > 160 &&
+    targetBallY < car.y - 55 && car.vy > -600;
   const nearTarget = Math.abs(targetDelta) < 42;
   const controls = {
     left: car.vx > desiredVelocity + 70,
@@ -817,10 +823,7 @@ function getPilotPlan(car, attackDirection, defendGoal = false) {
     brake: overshooting,
     up: targetY < car.y - 52 && Math.abs(targetBallX - car.x) < 300,
     down: !car.grounded && targetY > car.y + 90,
-    boost: car.boost > 0 && (
-      Math.abs(targetDelta) > 150 ||
-      (!car.grounded && distance > 100 && targetBallY < car.y - 55)
-    ),
+    boost: car.boost > 8 && (needsGroundBoost || needsAerialBoost),
     trickRight: !car.grounded && distance < 260,
     trickLeft: false,
   };
@@ -829,9 +832,10 @@ function getPilotPlan(car, attackDirection, defendGoal = false) {
     controls.trickRight = !car.grounded && distance < 190 && targetBallY < car.y - 35;
     controls.up = targetBallY < car.y - 48 && Math.abs(targetBallX - car.x) < 220;
     controls.down = !car.grounded && targetBallY > car.y + 75;
-    controls.boost = car.boost > 0 &&
-      ((!car.grounded && distance > 100 && targetBallY < car.y - 45) ||
-       Math.abs(targetDelta) > 90);
+    controls.boost = car.boost > 8 && (
+      (!car.grounded && distance > 100 && targetBallY < car.y - 45 && car.vy > -600) ||
+      (Math.abs(targetDelta) > 160 && closingSpeed < 480)
+    );
   }
 
   if (nearTarget && targetBallX * attackDirection > car.x * attackDirection - 20) {
@@ -855,6 +859,14 @@ function getPilotPlan(car, attackDirection, defendGoal = false) {
 
 function getAutoDriveControls(car = player, attackDirection = 1, state = autoDriveStates.blue) {
   const plan = getPilotPlan(car, attackDirection, true);
+  const trickOpportunity = !car.grounded &&
+    plan.distance < 220 &&
+    plan.targetBallY < FLOOR - ball.r - 110;
+  if (trickOpportunity && state.trickCooldown <= 0) {
+    state.trickCooldown = 2;
+    state.trickTimer = 0.9;
+  }
+  plan.controls.trickRight = trickOpportunity && state.trickTimer > 0;
   if (
     state.jumpCooldown <= 0 &&
     car.doubleReady &&
@@ -871,25 +883,35 @@ function takeAutoShot(car, attackDirection, opponentCar, state) {
   state.shotCooldown = 2.1;
   state.shotCount++;
   state.possessionTimer = 0;
-  const goalPlane = attackDirection > 0 ? W - WALL : WALL;
-  const distanceToGoal = Math.max(80, (goalPlane - ball.x) * attackDirection);
+  const scorePlane = attackDirection > 0 ? W - WALL + ball.r : WALL - ball.r;
+  const distanceToGoal = Math.max(80, (scorePlane - ball.x) * attackDirection);
   const opponentBlocksLane = attackDirection > 0
     ? opponentCar.x > W * 0.78 && Math.abs(opponentCar.y - ball.y) < opponentCar.r + ball.r + 28
     : opponentCar.x < W * 0.22 && Math.abs(opponentCar.y - ball.y) < opponentCar.r + ball.r + 28;
+  const goalTop = GOAL_TOP + ball.r + 12;
+  const goalBottom = FLOOR - ball.r - 12;
+  const targetAwayFromKeeper = opponentCar.y < (goalTop + goalBottom) / 2
+    ? goalBottom
+    : goalTop;
   const bankShot = distanceToGoal > 300 &&
-    (opponentBlocksLane || state.shotCount % 2 === 1);
-  const targetY = bankShot
-    ? GOAL_TOP + ball.r - 12
-    : clamp(ball.y, GOAL_TOP + ball.r + 24, FLOOR - ball.r - 12);
-  const travelTime = clamp(distanceToGoal / (bankShot ? 1170 : 910), 0.18, 1.2);
-  let shotSpeed = distanceToGoal / travelTime;
+    !opponentBlocksLane &&
+    state.shotCount % 2 === 1;
+  const targetY = opponentBlocksLane
+    ? targetAwayFromKeeper
+    : bankShot
+      ? goalTop
+      : clamp(ball.y, goalTop + 12, goalBottom);
+  const desiredTravelTime = clamp(distanceToGoal / (bankShot ? 1170 : 910), 0.18, 1.2);
+  let shotSpeed = clamp(distanceToGoal / desiredTravelTime, 620, 1500);
+  let travelTime = distanceToGoal / shotSpeed;
   let shotVy = (targetY - ball.y - 525 * travelTime * travelTime) / travelTime;
 
   if (Math.abs(shotVy) > 1050) {
     const safeTargetY = clamp(ball.y, GOAL_TOP + ball.r + 28, FLOOR - ball.r - 16);
-    const safeTime = clamp(distanceToGoal / 1250, 0.18, 1.2);
-    shotSpeed = distanceToGoal / safeTime;
-    shotVy = (safeTargetY - ball.y - 525 * safeTime * safeTime) / safeTime;
+    const safeDesiredTime = clamp(distanceToGoal / 1250, 0.18, 1.2);
+    shotSpeed = clamp(distanceToGoal / safeDesiredTime, 620, 1500);
+    travelTime = distanceToGoal / shotSpeed;
+    shotVy = (safeTargetY - ball.y - 525 * travelTime * travelTime) / travelTime;
   }
 
   ball.vx = attackDirection * clamp(shotSpeed, 620, 1500);
@@ -905,8 +927,8 @@ function takeAutoShot(car, attackDirection, opponentCar, state) {
 }
 
 function guideAutoBall(car, attackDirection, opponentCar, state, dt) {
-  const goalPlane = attackDirection > 0 ? W - WALL : WALL;
-  const distanceToGoal = (goalPlane - ball.x) * attackDirection;
+  const scorePlane = attackDirection > 0 ? W - WALL + ball.r : WALL - ball.r;
+  const distanceToGoal = (scorePlane - ball.x) * attackDirection;
   const opponentBlocksLane = attackDirection > 0
     ? opponentCar.x > W * 0.78 && Math.abs(opponentCar.y - ball.y) < opponentCar.r + ball.r + 28
     : opponentCar.x < W * 0.22 && Math.abs(opponentCar.y - ball.y) < opponentCar.r + ball.r + 28;
@@ -947,7 +969,8 @@ function guideAutoBall(car, attackDirection, opponentCar, state, dt) {
   const carrySpeed = (ball.x < W * 0.66 ? 270 : 210) +
     Math.sin(state.possessionTimer * 4.5) * 55;
   const directedCarrySpeed = attackDirection * carrySpeed;
-  ball.vx = clamp(ball.vx + (directedCarrySpeed - ball.vx) * 0.08, -440, 440);
+  const carryResponse = 1 - Math.exp(-5 * dt);
+  ball.vx = clamp(ball.vx + (directedCarrySpeed - ball.vx) * carryResponse, -440, 440);
   if (!car.grounded) {
     const carryHeight = clamp(
       car.y - car.r - ball.r * 0.45,
@@ -1028,7 +1051,7 @@ function updateBall(dt) {
   const activeDriver = activeAutoDrivers[0];
   for (const driver of activeAutoDrivers) {
     const distance = Math.hypot(driver.car.x - ball.x, driver.car.y - ball.y);
-    if (driver === activeDriver && distance < driver.car.r + ball.r + 50) {
+    if (driver === activeDriver && distance < driver.car.r + ball.r + 16) {
       driver.state.possessionTimer = Math.min(3, driver.state.possessionTimer + dt);
       driver.state.shieldTimer = Math.max(driver.state.shieldTimer, 0.3);
       guideAutoBall(driver.car, driver.direction, driver.opposingCar, driver.state, dt);
@@ -1113,6 +1136,8 @@ function update(dt) {
     state.shieldTimer = Math.max(0, state.shieldTimer - dt);
     state.shotCooldown = Math.max(0, state.shotCooldown - dt);
     state.flickCooldown = Math.max(0, state.flickCooldown - dt);
+    state.trickCooldown = Math.max(0, state.trickCooldown - dt);
+    state.trickTimer = Math.max(0, state.trickTimer - dt);
   }
   const playerControls = autoDrive ? getAutoDriveControls() : keys;
   updateCar(player, playerControls, dt);
