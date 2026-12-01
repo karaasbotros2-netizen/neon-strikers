@@ -4,7 +4,7 @@ A browser-based car-soccer game with solo play, Auto Drive, and one-on-one party
 
 ## Play
 
-Open `index.html` in a browser or serve this folder from a static web server. The game uses keyboard and touch controls.
+Open `index.html` in a browser or serve this folder from a static web server. The game uses keyboard and touch controls. Open **SETTINGS** to remap the keyboard controls; bindings are saved locally in the browser and can be reset at any time.
 
 ## Play with a friend
 

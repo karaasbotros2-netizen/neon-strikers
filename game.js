@@ -6,6 +6,9 @@ const resultOverlay = document.getElementById("resultOverlay");
 const pauseOverlay = document.getElementById("pauseOverlay");
 const pauseButton = document.getElementById("pauseButton");
 const pauseMessage = document.getElementById("pauseMessage");
+const settingsOverlay = document.getElementById("settingsOverlay");
+const settingsButton = document.getElementById("settingsButton");
+const settingsMessage = document.getElementById("settingsMessage");
 const partyOverlay = document.getElementById("partyOverlay");
 const partyButton = document.getElementById("partyButton");
 const partyMessage = document.getElementById("partyMessage");
@@ -45,6 +48,7 @@ let botJumpCooldown = 0;
 let ballShieldTimer = 0;
 let autoShotCooldown = 0;
 let autoShotCount = 0;
+let autoPossessionTimer = 0;
 let trickScore = 0;
 let audioEnabled = true;
 let audioContext = null;
@@ -63,6 +67,30 @@ const EMPTY_CONTROLS = Object.freeze({
   left: false, right: false, up: false, down: false,
   jump: false, boost: false, trickLeft: false, trickRight: false,
 });
+const DEFAULT_CONTROL_BINDINGS = Object.freeze({
+  left: "KeyA",
+  right: "KeyD",
+  up: "KeyW",
+  down: "KeyS",
+  boost: "KeyJ",
+  jump: "KeyK",
+  trickLeft: "KeyQ",
+  trickRight: "KeyE",
+});
+const CONTROL_NAMES = Object.freeze({
+  left: "Drive left",
+  right: "Drive right",
+  up: "Aim up",
+  down: "Aim down",
+  boost: "Boost",
+  jump: "Jump / flip",
+  trickLeft: "Air roll left",
+  trickRight: "Air roll right",
+});
+const CONTROL_STORAGE_KEY = "neon-strikers-controls";
+let controlBindings = { ...DEFAULT_CONTROL_BINDINGS };
+let pendingBinding = null;
+let settingsPausedGame = false;
 
 const player = {
   x: 500, y: FLOOR - 42, vx: 0, vy: 0, r: 42,
@@ -97,6 +125,7 @@ function resetPositions(kickoff = true) {
   ball.trail = [];
   ballShieldTimer = 0;
   autoShotCooldown = 0;
+  autoPossessionTimer = 0;
 }
 
 function beep(frequency = 440, duration = 0.08) {
@@ -154,6 +183,112 @@ function updateMultiplayerControls() {
   document.getElementById("resumeButton").disabled = isGuest;
   const label = document.getElementById("autoDriveLabel");
   label.textContent = isGuest ? "HOST CONTROLS AUTO DRIVE" : `AUTO DRIVE: ${autoDrive ? "ON" : "OFF"}`;
+}
+
+function formatKey(code) {
+  const names = {
+    ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓",
+    Space: "SPACE", ShiftLeft: "LEFT SHIFT", ShiftRight: "RIGHT SHIFT",
+  };
+  if (names[code]) return names[code];
+  if (code.startsWith("Key")) return code.slice(3);
+  if (code.startsWith("Digit")) return code.slice(5);
+  return code.replace(/([a-z])([A-Z])/g, "$1 $2").toUpperCase();
+}
+
+function isReservedBinding(code) {
+  return code === "KeyF" || code === "Escape" || code === "Tab" ||
+    code.startsWith("Alt") || code.startsWith("Control") ||
+    code.startsWith("Meta") || code === "CapsLock";
+}
+
+function syncControlDisplays() {
+  document.querySelectorAll(".binding-button").forEach((button) => {
+    const action = button.dataset.control;
+    button.textContent = action === pendingBinding
+      ? "PRESS KEY"
+      : formatKey(controlBindings[action]);
+    button.classList.toggle("listening", action === pendingBinding);
+    button.setAttribute("aria-label", `${CONTROL_NAMES[action]}: ${button.textContent}`);
+  });
+  const labels = {
+    driveLeftHint: controlBindings.left,
+    driveRightHint: controlBindings.right,
+    aimUpHint: controlBindings.up,
+    aimDownHint: controlBindings.down,
+    boostHint: controlBindings.boost,
+    jumpHint: controlBindings.jump,
+    rollLeftHint: controlBindings.trickLeft,
+    rollRightHint: controlBindings.trickRight,
+    aimKeyHint: controlBindings.up,
+    boostKeyHint: controlBindings.boost,
+    jumpKeyHint: controlBindings.jump,
+    trickKeyHint: controlBindings.trickRight,
+  };
+  for (const [id, code] of Object.entries(labels)) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = formatKey(code);
+  }
+}
+
+function loadControlBindings() {
+  try {
+    const stored = window.localStorage?.getItem(CONTROL_STORAGE_KEY);
+    if (!stored) return;
+    const saved = JSON.parse(stored);
+    const candidate = { ...DEFAULT_CONTROL_BINDINGS, ...saved };
+    const values = Object.values(candidate);
+    const valid = Object.keys(DEFAULT_CONTROL_BINDINGS).every((action) =>
+      typeof candidate[action] === "string" &&
+      /^[A-Za-z][A-Za-z0-9]+$/.test(candidate[action]) &&
+      !isReservedBinding(candidate[action])
+    ) && new Set(values).size === values.length;
+    if (valid) {
+      controlBindings = candidate;
+    } else {
+      console.warn("Saved controls were invalid; using the default bindings.");
+    }
+  } catch (error) {
+    console.warn("Could not load saved controls.", error);
+    settingsMessage.textContent = "Saved controls could not be loaded.";
+    settingsMessage.classList.add("error");
+  }
+}
+
+function saveControlBindings() {
+  try {
+    if (!window.localStorage) throw new Error("Local storage is unavailable.");
+    window.localStorage.setItem(CONTROL_STORAGE_KEY, JSON.stringify(controlBindings));
+    settingsMessage.textContent = "Settings saved on this device.";
+    settingsMessage.classList.remove("error");
+    return true;
+  } catch (error) {
+    settingsMessage.textContent = `Couldn't save controls: ${error.message}`;
+    settingsMessage.classList.add("error");
+    return false;
+  }
+}
+
+function assignControlBinding(action, code) {
+  if (!Object.prototype.hasOwnProperty.call(controlBindings, action)) return;
+  if (isReservedBinding(code)) {
+    settingsMessage.textContent = "That key is reserved. Choose another key.";
+    settingsMessage.classList.add("error");
+    return;
+  }
+  const previous = controlBindings[action];
+  const conflict = Object.keys(controlBindings).find((candidate) =>
+    candidate !== action && controlBindings[candidate] === code
+  );
+  if (conflict) controlBindings[conflict] = previous;
+  controlBindings[action] = code;
+  pendingBinding = null;
+  syncControlDisplays();
+  saveControlBindings();
+}
+
+function actionForKey(code) {
+  return Object.keys(controlBindings).find((action) => controlBindings[action] === code);
 }
 
 function roomCode() {
@@ -610,10 +745,12 @@ function getPilotPlan(car, attackDirection, defendGoal = false) {
     ball.r + 24,
     FLOOR - ball.r,
   );
-  const ownHalf = attackDirection > 0 ? ball.x < W * 0.43 : ball.x > W * 0.57;
   const ballThreatensGoal = ball.vx * attackDirection < -260 &&
     (attackDirection > 0 ? ball.x < W * 0.65 : ball.x > W * 0.35);
-  const keeperMode = defendGoal && (ownHalf || ballThreatensGoal);
+  const ownGoalDanger = attackDirection > 0
+    ? ball.x < WALL + 260 && ball.vx < 100
+    : ball.x > W - WALL - 260 && ball.vx > -100;
+  const keeperMode = defendGoal && (ownGoalDanger || ballThreatensGoal);
   let targetX;
   let targetY;
   if (keeperMode) {
@@ -694,6 +831,69 @@ function getAutoDriveControls() {
     autoJumpCooldown = player.grounded ? 0.65 : 0.8;
   }
   return plan.controls;
+}
+
+function takeAutoShot() {
+  autoShotCooldown = 2.1;
+  autoShotCount++;
+  autoPossessionTimer = 0;
+  const goalPlane = W - WALL;
+  const distanceToGoal = Math.max(80, goalPlane - ball.x);
+  const opponentBlocksLane = opponent.x > W * 0.78 &&
+    Math.abs(opponent.y - ball.y) < opponent.r + ball.r + 28;
+  const bankShot = distanceToGoal > 300 &&
+    (opponentBlocksLane || autoShotCount % 2 === 1);
+  const targetY = bankShot
+    ? GOAL_TOP + ball.r - 12
+    : clamp(ball.y, GOAL_TOP + ball.r + 24, FLOOR - ball.r - 12);
+  const travelTime = clamp(distanceToGoal / (bankShot ? 1170 : 910), 0.18, 1.2);
+  let shotSpeed = distanceToGoal / travelTime;
+  let shotVy = (targetY - ball.y - 525 * travelTime * travelTime) / travelTime;
+
+  if (Math.abs(shotVy) > 1050) {
+    const safeTargetY = clamp(ball.y, GOAL_TOP + ball.r + 28, FLOOR - ball.r - 16);
+    const safeTime = clamp(distanceToGoal / 1250, 0.18, 1.2);
+    shotSpeed = distanceToGoal / safeTime;
+    shotVy = (safeTargetY - ball.y - 525 * safeTime * safeTime) / safeTime;
+  }
+
+  ball.vx = clamp(shotSpeed, 620, 1500);
+  ball.vy = clamp(shotVy, -1050, 900);
+  if (ball.y < FLOOR - ball.r - 55) ball.vy = Math.min(ball.vy, -155);
+  const aerialShot = player.y < FLOOR - player.r - 80 || Math.abs(player.stuntSpin) > Math.PI;
+  awardTrick(
+    bankShot ? aerialShot ? "AERIAL CROSSBAR BANK" : "CROSSBAR BANK" : aerialShot ? "AERIAL STRIKE" : "POWER SHOT",
+    bankShot ? aerialShot ? 1200 : 900 : aerialShot ? 800 : 500,
+  );
+}
+
+function guideAutoBall(dt) {
+  const goalPlane = W - WALL;
+  const distanceToGoal = goalPlane - ball.x;
+  const opponentBlocksLane = opponent.x > W * 0.78 &&
+    Math.abs(opponent.y - ball.y) < opponent.r + ball.r + 28;
+  const shotOpportunity = ball.x > W * 0.59 &&
+    autoPossessionTimer >= 1.2 &&
+    autoShotCooldown <= 0 &&
+    (!opponentBlocksLane || distanceToGoal < 300 || ball.y < FLOOR - ball.r - 180);
+
+  if (shotOpportunity) {
+    ballShieldTimer = 1.5;
+    takeAutoShot();
+    return;
+  }
+
+  const carrySpeed = ball.x < W * 0.66 ? 320 : 245;
+  ball.vx = clamp(ball.vx + (carrySpeed - ball.vx) * 0.12, 100, 520);
+  if (!player.grounded) {
+    const carryHeight = clamp(
+      player.y - player.r - ball.r * 0.45,
+      GOAL_TOP + ball.r + 12,
+      FLOOR - ball.r - 8,
+    );
+    const verticalCorrection = clamp((carryHeight - ball.y) * 1.6 - ball.vy * 0.5, -360, 360);
+    ball.vy = clamp(ball.vy + verticalCorrection * dt, -900, 900);
+  }
 }
 
 function updateBall(dt) {
@@ -777,36 +977,16 @@ function updateBall(dt) {
   }
 
   const playerHitBall = circleHit(player, ball, 1.5);
-  if (autoDrive && playerHitBall && autoShotCooldown <= 0) {
-    ballShieldTimer = 1.5;
-    autoShotCooldown = 0.7;
-    autoShotCount++;
-    const goalPlane = W - WALL;
-    const distanceToGoal = Math.max(80, goalPlane - ball.x);
-    const bankShot = distanceToGoal > 300 && autoShotCount % 2 === 1;
-    const targetY = bankShot
-      ? GOAL_TOP + ball.r - 12
-      : clamp(ball.y, GOAL_TOP + ball.r + 24, FLOOR - ball.r - 12);
-    const travelTime = clamp(distanceToGoal / (bankShot ? 1170 : 910), 0.18, 1.2);
-    let shotSpeed = distanceToGoal / travelTime;
-    let shotVy = (targetY - ball.y - 525 * travelTime * travelTime) / travelTime;
-
-    if (Math.abs(shotVy) > 1050) {
-      const safeTargetY = clamp(ball.y, GOAL_TOP + ball.r + 28, FLOOR - ball.r - 16);
-      const safeTime = clamp(distanceToGoal / 1250, 0.18, 1.2);
-      shotSpeed = distanceToGoal / safeTime;
-      shotVy = (safeTargetY - ball.y - 525 * safeTime * safeTime) / safeTime;
-    }
-
-    ball.vx = clamp(shotSpeed, 620, 1500);
-    ball.vy = clamp(shotVy, -1050, 900);
-    if (ball.y < FLOOR - ball.r - 55) ball.vy = Math.min(ball.vy, -155);
-    const aerialShot = player.y < FLOOR - player.r - 80 || Math.abs(player.stuntSpin) > Math.PI;
-    awardTrick(
-      bankShot ? aerialShot ? "AERIAL CROSSBAR BANK" : "CROSSBAR BANK" : aerialShot ? "AERIAL STRIKE" : "POWER SHOT",
-      bankShot ? aerialShot ? 1200 : 900 : aerialShot ? 800 : 500,
-    );
+  const playerBallDistance = Math.hypot(player.x - ball.x, player.y - ball.y);
+  const closeToBall = autoDrive && playerBallDistance < player.r + ball.r + 50;
+  if (closeToBall) {
+    autoPossessionTimer = Math.min(3, autoPossessionTimer + dt);
+    ballShieldTimer = Math.max(ballShieldTimer, 0.3);
+    guideAutoBall(dt);
+  } else {
+    autoPossessionTimer = Math.max(0, autoPossessionTimer - dt * 1.5);
   }
+  if (autoDrive && playerHitBall) ballShieldTimer = Math.max(ballShieldTimer, 0.45);
   let opponentShielded = false;
   if (autoDrive && ballShieldTimer > 0) {
     const dx = opponent.x - ball.x;
@@ -1350,32 +1530,63 @@ function setPaused(nextPaused) {
   if (!paused) pauseButton.focus();
 }
 
+function openSettings() {
+  pendingBinding = null;
+  settingsPausedGame = !paused && !gameOver && multiplayer.role !== "guest";
+  if (settingsPausedGame) setPaused(true);
+  else clearControls();
+  syncControlDisplays();
+  settingsOverlay.hidden = false;
+}
+
+function closeSettings() {
+  pendingBinding = null;
+  syncControlDisplays();
+  settingsOverlay.hidden = true;
+  if (settingsPausedGame) {
+    settingsPausedGame = false;
+    setPaused(false);
+  }
+  settingsButton.focus();
+}
+
 window.addEventListener("keydown", (event) => {
+  if (pendingBinding) {
+    if (event.repeat) return;
+    if (event.code === "Escape") {
+      pendingBinding = null;
+      syncControlDisplays();
+      settingsMessage.textContent = "Control change cancelled.";
+      settingsMessage.classList.remove("error");
+    } else {
+      assignControlBinding(pendingBinding, event.code);
+    }
+    return;
+  }
+  if (event.code === "Escape" && !event.repeat && !settingsOverlay.hidden) {
+    closeSettings();
+    return;
+  }
+  if (event.target?.closest?.("input, textarea, select") || event.target?.isContentEditable) return;
   if (event.code === "Escape" && !event.repeat) {
     setPaused(!paused);
     return;
   }
-  if (paused) return;
-  if (event.repeat && ["KeyK", "Space"].includes(event.code)) return;
+  if (paused || !settingsOverlay.hidden) return;
   if (event.code === "KeyF" && !event.repeat) toggleAutoDrive();
-  if (event.code === "ArrowLeft" || event.code === "KeyA") keys.left = true;
-  if (event.code === "ArrowRight" || event.code === "KeyD") keys.right = true;
-  if (event.code === "ArrowUp" || event.code === "KeyW") keys.up = true;
-  if (event.code === "ArrowDown" || event.code === "KeyS") keys.down = true;
-  if (event.code === "KeyJ" || event.code === "ShiftLeft" || event.code === "KeyX") keys.boost = true;
-  if (event.code === "KeyQ") keys.trickLeft = true;
-  if (event.code === "KeyE") keys.trickRight = true;
-  if (event.code === "KeyK" || event.code === "Space") handleJump();
+  const action = actionForKey(event.code);
+  if (!action) return;
+  event.preventDefault();
+  if (action === "jump") {
+    if (!event.repeat) handleJump();
+  }
+  keys[action] = true;
 });
 
 window.addEventListener("keyup", (event) => {
-  if (event.code === "ArrowLeft" || event.code === "KeyA") keys.left = false;
-  if (event.code === "ArrowRight" || event.code === "KeyD") keys.right = false;
-  if (event.code === "ArrowUp" || event.code === "KeyW") keys.up = false;
-  if (event.code === "ArrowDown" || event.code === "KeyS") keys.down = false;
-  if (event.code === "KeyJ" || event.code === "ShiftLeft" || event.code === "KeyX") keys.boost = false;
-  if (event.code === "KeyQ") keys.trickLeft = false;
-  if (event.code === "KeyE") keys.trickRight = false;
+  if (event.target?.closest?.("input, textarea, select") || event.target?.isContentEditable) return;
+  const action = actionForKey(event.code);
+  if (action) keys[action] = false;
 });
 
 window.addEventListener("blur", clearControls);
@@ -1424,11 +1635,29 @@ document.getElementById("copyPartyCodeButton").addEventListener("click", () => {
     .catch((error) => setPartyMessage(`Couldn't copy the code: ${error.message}`));
 });
 document.getElementById("leavePartyButton").addEventListener("click", () => leaveParty());
+settingsButton.addEventListener("click", openSettings);
+document.getElementById("closeSettingsButton").addEventListener("click", closeSettings);
+document.querySelectorAll(".binding-button").forEach((button) => {
+  button.addEventListener("click", () => {
+    pendingBinding = button.dataset.control;
+    settingsMessage.textContent = `Press a key for ${CONTROL_NAMES[pendingBinding]}. Press Escape to cancel.`;
+    settingsMessage.classList.remove("error");
+    syncControlDisplays();
+  });
+});
+document.getElementById("resetControlsButton").addEventListener("click", () => {
+  controlBindings = { ...DEFAULT_CONTROL_BINDINGS };
+  pendingBinding = null;
+  syncControlDisplays();
+  saveControlBindings();
+});
 document.getElementById("soundButton").addEventListener("click", (event) => {
   audioEnabled = !audioEnabled;
   event.currentTarget.textContent = audioEnabled ? "SFX ON" : "SFX OFF";
 });
 
+loadControlBindings();
+syncControlDisplays();
 resetPositions();
 updateMultiplayerControls();
 if (typeof Image !== "undefined") {

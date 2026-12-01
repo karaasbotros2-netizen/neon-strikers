@@ -112,6 +112,7 @@ html, body {
 .restart-button:active { transform: translateY(1px); }
 .pause-button { display: flex; align-items: center; gap: 8px; }
 .pause-button kbd { min-width: 24px; padding: 3px 4px; font-size: 9px; }
+.settings-button { white-space: nowrap; }
 
 .arena-wrap {
   position: relative;
@@ -303,6 +304,7 @@ canvas {
 .result-card .restart-button { min-width: 150px; }
 .pause-overlay { z-index: 4; }
 .party-overlay { z-index: 5; }
+.settings-overlay { z-index: 6; overflow-y: auto; }
 .pause-overlay .result-card p {
   margin: 0 0 24px;
   color: #b6c8da;
@@ -369,6 +371,54 @@ canvas {
 }
 .party-lobby .pause-actions { width: 100%; }
 .party-lobby .restart-button { flex: 1; }
+.settings-overlay .result-card { width: min(460px, 100%); max-height: calc(100% - 12px); overflow-y: auto; }
+.settings-overlay .result-card h2 { font-size: clamp(28px, 5vw, 38px); }
+.settings-description {
+  margin: 0 0 18px;
+  color: #b6c8da;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.binding-list { display: grid; gap: 7px; }
+.binding-row {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px 4px 12px;
+  border: 1px solid rgba(150,195,234,.12);
+  border-radius: 9px;
+  background: rgba(3,10,18,.38);
+  color: #dcecff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.binding-button {
+  min-width: 58px;
+  min-height: 31px;
+  padding: 0 9px;
+  border: 1px solid rgba(57,217,255,.35);
+  border-radius: 7px;
+  background: #102338;
+  color: var(--cyan);
+  cursor: pointer;
+  font: 900 11px Inter, "Segoe UI", Arial, sans-serif;
+}
+.binding-button:hover, .binding-button.listening {
+  border-color: var(--cyan);
+  background: #123849;
+  box-shadow: 0 0 14px rgba(57,217,255,.16);
+}
+.settings-message {
+  min-height: 18px;
+  margin: 13px 0 15px;
+  color: #8ca4bc;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.settings-message.error { color: #ff9a88; }
+.settings-actions { display: flex; justify-content: flex-end; }
 
 .control-hint {
   display: flex;
@@ -406,6 +456,7 @@ kbd {
   .network-status { display: none; }
   .icon-button:not(.pause-button) { display: none; }
   .party-button { display: inline-flex !important; height: 32px; padding-inline: 9px; font-size: 9px; }
+  .settings-button { display: inline-flex !important; height: 32px; padding-inline: 9px; font-size: 9px; }
   .pause-button { height: 32px; padding-inline: 9px; font-size: 9px; }
   .pause-button kbd { display: none; }
   .match-panel h1 { font-size: 14px; }
@@ -431,6 +482,8 @@ kbd {
 @media (max-width: 380px) {
   .live-pill { display: none; }
   .topbar-meta { gap: 5px; }
+  .settings-button { width: 35px; overflow: hidden; justify-content: center; font-size: 0; }
+  .settings-button::after { content: "⚙"; font-size: 16px; }
   .touch-controls { inset-inline: 8px; }
   .move-controls, .action-controls { gap: 5px; }
   .control-button { width: 48px; height: 48px; font-size: 16px; }

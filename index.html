@@ -15,6 +15,7 @@
           <span class="live-pill"><i></i> ARCADE MATCH</span>
           <span id="networkStatus" class="network-status">OFFLINE</span>
           <button id="partyButton" class="icon-button party-button" aria-haspopup="dialog">PARTY</button>
+          <button id="settingsButton" class="icon-button settings-button" aria-haspopup="dialog" aria-label="Settings">SETTINGS</button>
           <button id="pauseButton" class="icon-button pause-button" aria-label="Pause match" aria-pressed="false">PAUSE <kbd>ESC</kbd></button>
           <button id="soundButton" class="icon-button" aria-label="Toggle sound">SFX ON</button>
         </div>
@@ -31,10 +32,10 @@
             <button id="rightButton" class="control-button" aria-label="Move right">▶</button>
           </div>
           <div class="action-controls">
-            <button id="aimButton" class="control-button aim" aria-label="Aim up">↗<small>W</small></button>
-            <button id="boostButton" class="control-button boost" aria-label="Boost"><span>⚡</span><small>J</small></button>
-            <button id="jumpButton" class="control-button jump" aria-label="Jump"><span>▲</span><small>K</small></button>
-            <button id="trickButton" class="control-button trick" aria-label="Air roll">⟳<small>E</small></button>
+            <button id="aimButton" class="control-button aim" aria-label="Aim up">↗<small id="aimKeyHint">W</small></button>
+            <button id="boostButton" class="control-button boost" aria-label="Boost"><span>⚡</span><small id="boostKeyHint">J</small></button>
+            <button id="jumpButton" class="control-button jump" aria-label="Jump"><span>▲</span><small id="jumpKeyHint">K</small></button>
+            <button id="trickButton" class="control-button trick" aria-label="Air roll">⟳<small id="trickKeyHint">E</small></button>
           </div>
         </div>
         <div id="resultOverlay" class="result-overlay" hidden>
@@ -80,6 +81,28 @@
             </div>
           </div>
         </div>
+        <div id="settingsOverlay" class="result-overlay settings-overlay" hidden>
+          <div class="result-card settings-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+            <button id="closeSettingsButton" class="party-close" aria-label="Close settings">×</button>
+            <span class="eyebrow">PERSONALIZE YOUR GAME</span>
+            <h2 id="settingsTitle">SETTINGS</h2>
+            <p class="settings-description">Select a binding, then press the key you want to use. Touch buttons stay available on mobile.</p>
+            <div class="binding-list">
+              <div class="binding-row"><span>Drive left</span><button class="binding-button" data-control="left">A</button></div>
+              <div class="binding-row"><span>Drive right</span><button class="binding-button" data-control="right">D</button></div>
+              <div class="binding-row"><span>Aim up</span><button class="binding-button" data-control="up">W</button></div>
+              <div class="binding-row"><span>Aim down</span><button class="binding-button" data-control="down">S</button></div>
+              <div class="binding-row"><span>Boost</span><button class="binding-button" data-control="boost">J</button></div>
+              <div class="binding-row"><span>Jump / flip</span><button class="binding-button" data-control="jump">K</button></div>
+              <div class="binding-row"><span>Air roll left</span><button class="binding-button" data-control="trickLeft">Q</button></div>
+              <div class="binding-row"><span>Air roll right</span><button class="binding-button" data-control="trickRight">E</button></div>
+            </div>
+            <p id="settingsMessage" class="settings-message" aria-live="polite">Settings are saved on this device.</p>
+            <div class="settings-actions">
+              <button id="resetControlsButton" class="restart-button">RESET CONTROLS</button>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section class="match-panel">
@@ -87,7 +110,7 @@
           <span class="eyebrow">1V1 • NEON CIRCUIT</span>
           <h1 id="matchStatus">Kickoff</h1>
         </div>
-        <div class="control-hint"><span><kbd>A</kbd><kbd>D</kbd> DRIVE</span><span><kbd>W</kbd> AIM UP</span><span><kbd>J</kbd> BOOST</span><span><kbd>K</kbd> JUMP / FLIP</span><span><kbd>Q</kbd><kbd>E</kbd> AIR ROLL</span></div>
+        <div class="control-hint"><span><kbd id="driveLeftHint">A</kbd><kbd id="driveRightHint">D</kbd> DRIVE</span><span><kbd id="aimUpHint">W</kbd><kbd id="aimDownHint">S</kbd> AIM</span><span><kbd id="boostHint">J</kbd> BOOST</span><span><kbd id="jumpHint">K</kbd> JUMP / FLIP</span><span><kbd id="rollLeftHint">Q</kbd><kbd id="rollRightHint">E</kbd> AIR ROLL</span></div>
         <div class="panel-actions">
           <button id="autoDriveButton" class="auto-button" aria-pressed="false"><span id="autoDriveLabel">AUTO DRIVE: OFF</span><kbd>F</kbd></button>
           <button id="restartButton" class="restart-button">RESTART</button>
