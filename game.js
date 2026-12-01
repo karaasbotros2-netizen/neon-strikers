@@ -49,7 +49,6 @@ let botJumpCooldown = 0;
 let trickScore = 0;
 let audioEnabled = true;
 let audioContext = null;
-let playerSprite = null;
 const multiplayer = {
   peer: null,
   connection: null,
@@ -1168,10 +1167,10 @@ function roundedRect(x, y, w, h, r) {
 function drawCar(car) {
   const shadowScale = clamp(1 - (FLOOR - car.y - car.r) / 420, 0.28, 1);
   ctx.save();
-  ctx.globalAlpha = 0.32 * shadowScale;
+  ctx.globalAlpha = 0.34 * shadowScale;
   ctx.fillStyle = "#000";
   ctx.beginPath();
-  ctx.ellipse(car.x, FLOOR - 5, 48 * shadowScale, 11 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.ellipse(car.x, FLOOR - 4, 54 * shadowScale, 13 * shadowScale, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
@@ -1182,75 +1181,248 @@ function drawCar(car) {
 
   if (car.boost > 5 && car.vx * car.facing > 220) {
     const flame = 34 + Math.random() * 28;
-    const gradient = ctx.createLinearGradient(-60, 0, -60 - flame, 0);
+    const gradient = ctx.createLinearGradient(-33, 0, -33 - flame, 0);
     gradient.addColorStop(0, car.glow);
+    gradient.addColorStop(0.35, "#fff4c2");
     gradient.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = gradient;
     ctx.beginPath();
-    ctx.moveTo(-32, 16);
-    ctx.lineTo(-32 - flame, 5);
-    ctx.lineTo(-32 - flame, 27);
+    ctx.moveTo(-34, 3);
+    ctx.quadraticCurveTo(-43 - flame * 0.55, -1, -33 - flame, 0);
+    ctx.quadraticCurveTo(-43 - flame * 0.55, 5, -34, 8);
     ctx.closePath();
     ctx.fill();
   }
 
-  if (playerSprite?.complete && playerSprite.naturalWidth) {
-    ctx.scale(-1, 1);
-    ctx.shadowColor = car.glow;
-    ctx.shadowBlur = 17;
-    ctx.drawImage(playerSprite, -68, -58, 136, 116);
+  const wheel = (x, y) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(car.vx * 0.012);
+    const tire = ctx.createRadialGradient(-3, -5, 2, 0, 0, 15);
+    tire.addColorStop(0, "#526171");
+    tire.addColorStop(0.58, "#19232e");
+    tire.addColorStop(1, "#05090f");
+    ctx.fillStyle = tire;
+    ctx.strokeStyle = "rgba(220,240,255,.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 13, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    const rim = ctx.createRadialGradient(-2, -3, 1, 0, 0, 8);
+    rim.addColorStop(0, "#e2f5ff");
+    rim.addColorStop(0.48, car.glow);
+    rim.addColorStop(1, "#26394a");
+    ctx.fillStyle = rim;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.72)";
+    ctx.lineWidth = 1.4;
+    for (let spoke = 0; spoke < 5; spoke++) {
+      const angle = spoke * Math.PI * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(angle) * 2, Math.sin(angle) * 2);
+      ctx.lineTo(Math.cos(angle) * 6, Math.sin(angle) * 6);
+      ctx.stroke();
+    }
     ctx.restore();
-    return;
-  }
+  };
 
-  const body = ctx.createLinearGradient(0, -22, 0, 23);
-  body.addColorStop(0, "#eafaff");
-  body.addColorStop(.12, car.glow);
-  body.addColorStop(.48, car.color);
-  body.addColorStop(1, "#071323");
-  ctx.shadowColor = car.glow;
-  ctx.shadowBlur = 22;
-  ctx.fillStyle = body;
+  ctx.fillStyle = "#101722";
   ctx.beginPath();
-  ctx.moveTo(-39, 9);
-  ctx.lineTo(-34, -10);
-  ctx.lineTo(-17, -16);
-  ctx.lineTo(-7, -31);
-  ctx.lineTo(17, -31);
-  ctx.lineTo(31, -12);
-  ctx.lineTo(40, -7);
-  ctx.lineTo(37, 13);
-  ctx.lineTo(28, 19);
-  ctx.lineTo(-30, 19);
+  ctx.moveTo(-39, 3);
+  ctx.lineTo(-30, 0);
+  ctx.lineTo(-27, -8);
+  ctx.lineTo(-17, -8);
+  ctx.lineTo(-12, 0);
+  ctx.lineTo(24, 0);
+  ctx.lineTo(30, -8);
+  ctx.lineTo(39, -7);
+  ctx.lineTo(45, 1);
+  ctx.lineTo(43, 10);
+  ctx.lineTo(32, 14);
+  ctx.lineTo(-34, 14);
+  ctx.lineTo(-42, 9);
+  ctx.closePath();
+  ctx.fill();
+  wheel(-25, 10);
+  wheel(27, 10);
+
+  ctx.save();
+  ctx.shadowColor = car.glow;
+  ctx.shadowBlur = 17;
+  ctx.fillStyle = car.glow;
+  ctx.beginPath();
+  ctx.moveTo(-32, -20);
+  ctx.lineTo(-31, -30);
+  ctx.lineTo(-27, -30);
+  ctx.lineTo(-24, -19);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(-34, -22, 13, 3);
+  ctx.restore();
+
+  const body = ctx.createLinearGradient(0, -34, 0, 23);
+  body.addColorStop(0, "#ffffff");
+  body.addColorStop(0.1, car.glow);
+  body.addColorStop(0.34, car.color);
+  body.addColorStop(0.62, car.color);
+  body.addColorStop(0.88, "#243141");
+  body.addColorStop(1, "#0b111b");
+  ctx.shadowColor = car.glow;
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = body;
+  ctx.strokeStyle = "rgba(230,247,255,.76)";
+  ctx.lineWidth = 1.7;
+  ctx.beginPath();
+  ctx.moveTo(-47, 5);
+  ctx.quadraticCurveTo(-46, -3, -39, -7);
+  ctx.lineTo(-23, -10);
+  ctx.lineTo(-14, -25);
+  ctx.quadraticCurveTo(-10, -32, 0, -33);
+  ctx.lineTo(18, -32);
+  ctx.quadraticCurveTo(25, -31, 30, -24);
+  ctx.lineTo(39, -13);
+  ctx.lineTo(48, -9);
+  ctx.quadraticCurveTo(53, -6, 53, 1);
+  ctx.lineTo(50, 9);
+  ctx.quadraticCurveTo(48, 14, 41, 15);
+  ctx.lineTo(34, 17);
+  ctx.lineTo(29, 12);
+  ctx.lineTo(21, 10);
+  ctx.lineTo(16, 17);
+  ctx.lineTo(-18, 17);
+  ctx.lineTo(-24, 11);
+  ctx.lineTo(-32, 10);
+  ctx.lineTo(-37, 16);
+  ctx.lineTo(-44, 13);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.shadowBlur = 0;
+  const glass = ctx.createLinearGradient(0, -31, 12, -9);
+  glass.addColorStop(0, "#effbff");
+  glass.addColorStop(0.12, "#90c4dd");
+  glass.addColorStop(0.48, "#17354c");
+  glass.addColorStop(1, "#071522");
+  ctx.fillStyle = glass;
+  ctx.strokeStyle = "rgba(220,245,255,.8)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-17, -13);
+  ctx.lineTo(-9, -27);
+  ctx.quadraticCurveTo(-7, -30, -1, -30);
+  ctx.lineTo(15, -29);
+  ctx.quadraticCurveTo(21, -28, 25, -22);
+  ctx.lineTo(32, -13);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(235,249,255,.58)";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-6, -28);
+  ctx.lineTo(-11, -13);
+  ctx.moveTo(15, -28);
+  ctx.lineTo(21, -13);
+  ctx.moveTo(-20, -11);
+  ctx.lineTo(-13, 8);
+  ctx.moveTo(31, -11);
+  ctx.lineTo(28, 8);
+  ctx.stroke();
+
+  const hood = ctx.createLinearGradient(30, -15, 44, 5);
+  hood.addColorStop(0, "rgba(255,255,255,.78)");
+  hood.addColorStop(0.18, car.glow);
+  hood.addColorStop(1, "rgba(5,14,24,.35)");
+  ctx.fillStyle = hood;
+  ctx.beginPath();
+  ctx.moveTo(30, -12);
+  ctx.lineTo(42, -8);
+  ctx.quadraticCurveTo(49, -5, 50, 1);
+  ctx.lineTo(45, 5);
+  ctx.lineTo(31, 3);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = "rgba(255,255,255,.74)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-19, -6);
+  ctx.quadraticCurveTo(1, -10, 25, -6);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(4,12,22,.55)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-31, 6);
+  ctx.lineTo(28, 7);
+  ctx.stroke();
+
+  const headlight = ctx.createLinearGradient(43, -8, 52, -2);
+  headlight.addColorStop(0, "#eaffff");
+  headlight.addColorStop(1, car.glow);
+  ctx.fillStyle = headlight;
+  ctx.shadowColor = car.glow;
+  ctx.shadowBlur = 12;
+  ctx.beginPath();
+  ctx.moveTo(43, -8);
+  ctx.lineTo(51, -5);
+  ctx.lineTo(50, -1);
+  ctx.lineTo(43, -3);
   ctx.closePath();
   ctx.fill();
   ctx.shadowBlur = 0;
-
-  ctx.fillStyle = "rgba(4,16,30,.82)";
+  ctx.fillStyle = "#ff4f62";
   ctx.beginPath();
-  ctx.moveTo(-13, -17);
-  ctx.lineTo(-4, -27);
-  ctx.lineTo(13, -27);
-  ctx.lineTo(23, -13);
-  ctx.lineTo(-9, -12);
+  ctx.moveTo(-45, -5);
+  ctx.lineTo(-40, -6);
+  ctx.lineTo(-39, -1);
+  ctx.lineTo(-45, 0);
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = "rgba(255,255,255,.62)";
-  ctx.fillRect(-28, -5, 52, 3);
-  ctx.fillStyle = car.glow;
-  ctx.fillRect(28, -3, 8, 5);
+  ctx.fillStyle = "rgba(4,12,21,.78)";
+  ctx.beginPath();
+  ctx.moveTo(4, -3);
+  ctx.lineTo(11, -4);
+  ctx.lineTo(13, 5);
+  ctx.lineTo(2, 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.72)";
+  ctx.fillRect(6, -2, 2, 5);
 
-  ctx.fillStyle = "#08111d";
+  ctx.fillStyle = "rgba(8,15,23,.9)";
   ctx.beginPath();
-  ctx.ellipse(-20, 17, 12, 14, 0, 0, Math.PI * 2);
-  ctx.ellipse(22, 17, 12, 14, 0, 0, Math.PI * 2);
+  ctx.moveTo(47, 9);
+  ctx.lineTo(51, 5);
+  ctx.lineTo(48, 13);
+  ctx.lineTo(37, 16);
+  ctx.lineTo(31, 12);
+  ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = "#a9c1d4";
+
+  ctx.strokeStyle = car.glow;
+  ctx.globalAlpha = 0.9;
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.ellipse(-20, 17, 5, 7, 0, 0, Math.PI * 2);
-  ctx.ellipse(22, 17, 5, 7, 0, 0, Math.PI * 2);
+  ctx.moveTo(-18, 16);
+  ctx.lineTo(17, 16);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = "rgba(255,255,255,.56)";
+  ctx.beginPath();
+  ctx.moveTo(-40, -5);
+  ctx.quadraticCurveTo(-31, -12, -22, -11);
+  ctx.lineTo(-20, -8);
+  ctx.lineTo(-39, -3);
+  ctx.closePath();
   ctx.fill();
+
   ctx.restore();
 }
 
@@ -1769,8 +1941,4 @@ loadControlBindings();
 syncControlDisplays();
 resetPositions();
 updateMultiplayerControls();
-if (typeof Image !== "undefined") {
-  playerSprite = new Image();
-  playerSprite.src = "player-car.png";
-}
 requestAnimationFrame(loop);
