@@ -12,7 +12,7 @@ Open `index.html` in a browser or serve this folder from a static web server. Th
 2. Share the six-character room code with one friend.
 3. Your friend selects **PARTY**, enters the code, and chooses **JOIN**.
 
-The party owner is Blue and hosts the authoritative game simulation; the guest is Orange. Matches support one guest at a time. The owner can pause or restart for both players.
+The party owner is Blue and hosts the authoritative game simulation; the guest is Orange. Matches support one guest at a time. Each player can independently toggle Auto Drive for their own car. The owner can pause or restart for both players.
 
 Party signaling uses PeerJS's public service. Gameplay data is sent directly between browsers over WebRTC; the signaling service is used to find the room, not to host the game. Direct peer connections can expose players' public IP addresses to one another, and restrictive networks may prevent a connection if they require a TURN relay.
 

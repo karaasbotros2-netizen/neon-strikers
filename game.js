@@ -43,13 +43,9 @@ let goalPause = 0;
 let gameOver = false;
 let paused = false;
 let autoDrive = false;
-let autoJumpCooldown = 0;
+let guestAutoDrive = false;
+let remoteAutoDrive = false;
 let botJumpCooldown = 0;
-let ballShieldTimer = 0;
-let autoShotCooldown = 0;
-let autoShotCount = 0;
-let autoPossessionTimer = 0;
-let autoFlickCooldown = 0;
 let trickScore = 0;
 let audioEnabled = true;
 let audioContext = null;
@@ -62,6 +58,18 @@ const multiplayer = {
   remoteControls: {},
   lastInputAt: 0,
   lastSnapshotAt: 0,
+};
+const createAutoDriveState = () => ({
+  jumpCooldown: 0,
+  shieldTimer: 0,
+  shotCooldown: 0,
+  shotCount: 0,
+  possessionTimer: 0,
+  flickCooldown: 0,
+});
+const autoDriveStates = {
+  blue: createAutoDriveState(),
+  orange: createAutoDriveState(),
 };
 
 const EMPTY_CONTROLS = Object.freeze({
@@ -124,10 +132,8 @@ function resetPositions(kickoff = true) {
   ball.x = W / 2; ball.y = FLOOR - ball.r - 30;
   ball.vx = kickoff ? 0 : 0; ball.vy = 0;
   ball.trail = [];
-  ballShieldTimer = 0;
-  autoShotCooldown = 0;
-  autoPossessionTimer = 0;
-  autoFlickCooldown = 0;
+  autoDriveStates.blue = createAutoDriveState();
+  autoDriveStates.orange = createAutoDriveState();
 }
 
 function beep(frequency = 440, duration = 0.08) {
@@ -179,12 +185,14 @@ function setPartyLobby(code, message) {
 
 function updateMultiplayerControls() {
   const isGuest = multiplayer.role === "guest";
-  autoDriveButton.disabled = isGuest;
   pauseButton.disabled = isGuest;
   document.getElementById("restartButton").disabled = isGuest;
   document.getElementById("resumeButton").disabled = isGuest;
   const label = document.getElementById("autoDriveLabel");
-  label.textContent = isGuest ? "HOST CONTROLS AUTO DRIVE" : `AUTO DRIVE: ${autoDrive ? "ON" : "OFF"}`;
+  const enabled = isGuest ? guestAutoDrive : autoDrive;
+  autoDriveButton.setAttribute("aria-pressed", String(enabled));
+  autoDriveButton.classList.toggle("enabled", enabled);
+  label.textContent = `AUTO DRIVE: ${enabled ? "ON" : "OFF"}`;
 }
 
 function formatKey(code) {
@@ -306,6 +314,9 @@ function clearPartyState() {
   multiplayer.role = "offline";
   multiplayer.roomCode = "";
   multiplayer.remoteControls = { ...EMPTY_CONTROLS };
+  guestAutoDrive = false;
+  remoteAutoDrive = false;
+  autoDriveStates.orange = createAutoDriveState();
   multiplayer.lastInputAt = 0;
   multiplayer.lastSnapshotAt = 0;
   if (connection) connection.close();
@@ -358,7 +369,10 @@ function createMatchState() {
     opponent: saveCarState(opponent),
     ball: { x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy },
     matchTime, blueScore, orangeScore, goalPause, gameOver, paused,
-    trickScore, ballShieldTimer, autoDrive, status: statusText.textContent,
+    trickScore,
+    blueShieldTimer: autoDriveStates.blue.shieldTimer,
+    orangeShieldTimer: autoDriveStates.orange.shieldTimer,
+    autoDrive, remoteAutoDrive, status: statusText.textContent,
   };
 }
 
@@ -379,7 +393,17 @@ function applyMatchState(state) {
   if (Number.isFinite(state.orangeScore)) orangeScore = clamp(Math.floor(state.orangeScore), 0, 999);
   if (Number.isFinite(state.goalPause)) goalPause = clamp(state.goalPause, 0, 5);
   if (Number.isFinite(state.trickScore)) trickScore = clamp(Math.floor(state.trickScore), 0, 1_000_000);
-  if (Number.isFinite(state.ballShieldTimer)) ballShieldTimer = clamp(state.ballShieldTimer, 0, 10);
+  if (Number.isFinite(state.blueShieldTimer)) {
+    autoDriveStates.blue.shieldTimer = clamp(state.blueShieldTimer, 0, 10);
+  }
+  if (Number.isFinite(state.orangeShieldTimer)) {
+    autoDriveStates.orange.shieldTimer = clamp(state.orangeShieldTimer, 0, 10);
+  }
+  if (multiplayer.role === "guest" && typeof state.remoteAutoDrive === "boolean") {
+    guestAutoDrive = state.remoteAutoDrive;
+    remoteAutoDrive = state.remoteAutoDrive;
+    updateMultiplayerControls();
+  }
   if (typeof state.autoDrive === "boolean") autoDrive = state.autoDrive;
   if (typeof state.status === "string") statusText.textContent = state.status.slice(0, 80);
 
@@ -431,6 +455,7 @@ function bindPartyConnection(connection, role) {
     if (role === "host") {
       if (message.type === "input") {
         multiplayer.remoteControls = safeRemoteControls(message.controls);
+        remoteAutoDrive = message.autoDrive === true;
       } else if (message.type === "jump" && !paused && !gameOver) {
         const direction = message.direction === -1 ? -1 : message.direction === 1 ? 1 : 0;
         jumpCar(opponent, direction);
@@ -446,6 +471,8 @@ function bindPartyConnection(connection, role) {
     multiplayer.connection = null;
     if (multiplayer.role === "host") {
       multiplayer.remoteControls = { ...EMPTY_CONTROLS };
+      remoteAutoDrive = false;
+      autoDriveStates.orange = createAutoDriveState();
       setNetworkStatus("PARTY · WAITING", "connecting");
       setPartyMessage("Your friend left. The room is still open for another player.");
     } else if (multiplayer.role === "guest") {
@@ -559,6 +586,7 @@ function updateNetworkFrame(timestamp) {
         left: keys.left, right: keys.right, up: keys.up, down: keys.down,
         boost: keys.boost, trickLeft: keys.trickLeft, trickRight: keys.trickRight,
       },
+      autoDrive: guestAutoDrive,
     });
   }
 }
@@ -579,10 +607,11 @@ function startMatch() {
   pauseButton.setAttribute("aria-label", "Pause match");
   pauseButton.firstChild.textContent = "PAUSE ";
   clearControls();
-  autoJumpCooldown = 0;
   botJumpCooldown = 0;
-  autoShotCount = 0;
+  autoDriveStates.blue = createAutoDriveState();
+  autoDriveStates.orange = createAutoDriveState();
   multiplayer.remoteControls = { ...EMPTY_CONTROLS };
+  remoteAutoDrive = false;
   trickScore = 0;
   if (trickScoreLabel) trickScoreLabel.textContent = "0";
   if (trickCallout) trickCallout.classList.remove("show");
@@ -622,10 +651,10 @@ function circleHit(a, b, restitution = 0.82) {
 
 function updateCar(car, controls, dt) {
   const acceleration = car.grounded ? 2100 : 1250;
-  if (controls.left) car.vx -= acceleration * dt;
-  if (controls.right) car.vx += acceleration * dt;
+  const steering = Number(controls.right) - Number(controls.left);
+  if (steering) car.vx += steering * acceleration * dt;
   if (controls.brake) car.vx *= Math.pow(0.84, dt * 60);
-  if (controls.left || controls.right) car.facing = controls.left ? -1 : 1;
+  if (steering) car.facing = steering;
   const targetPitch = controls.up ? 0.95 : controls.down ? -0.48 : 0;
   car.pitch += (targetPitch - car.pitch) * Math.min(1, dt * 14);
 
@@ -638,7 +667,7 @@ function updateCar(car, controls, dt) {
     car.boost = Math.min(100, car.boost + 13 * dt);
   }
 
-  car.vx *= car.grounded ? 0.965 : 0.993;
+  car.vx *= car.grounded ? 0.985 : 0.993;
   car.vx = clamp(car.vx, -1350, 1350);
   car.vy += 1450 * dt;
   car.vy = clamp(car.vy, -1150, 1150);
@@ -723,7 +752,10 @@ function jumpCar(car, direction = 0) {
 
 function updateAI(dt) {
   if (multiplayer.role === "host" && multiplayer.connection?.open) {
-    updateCar(opponent, multiplayer.remoteControls, dt);
+    const controls = remoteAutoDrive
+      ? getAutoDriveControls(opponent, -1, autoDriveStates.orange)
+      : multiplayer.remoteControls;
+    updateCar(opponent, controls, dt);
     return;
   }
   const { controls, targetY, distance } = getPilotPlan(opponent, -1);
@@ -821,30 +853,31 @@ function getPilotPlan(car, attackDirection, defendGoal = false) {
   return { controls, targetX, targetY, distance, targetBallX, targetBallY, keeperMode };
 }
 
-function getAutoDriveControls() {
-  const plan = getPilotPlan(player, 1, true);
+function getAutoDriveControls(car = player, attackDirection = 1, state = autoDriveStates.blue) {
+  const plan = getPilotPlan(car, attackDirection, true);
   if (
-    autoJumpCooldown <= 0 &&
-    player.doubleReady &&
+    state.jumpCooldown <= 0 &&
+    car.doubleReady &&
     plan.distance < 190 &&
-    plan.targetY < player.y - 48
+    plan.targetY < car.y - 48
   ) {
-    jumpCar(player, 1);
-    autoJumpCooldown = player.grounded ? 0.65 : 0.8;
+    jumpCar(car, attackDirection);
+    state.jumpCooldown = car.grounded ? 0.65 : 0.8;
   }
   return plan.controls;
 }
 
-function takeAutoShot() {
-  autoShotCooldown = 2.1;
-  autoShotCount++;
-  autoPossessionTimer = 0;
-  const goalPlane = W - WALL;
-  const distanceToGoal = Math.max(80, goalPlane - ball.x);
-  const opponentBlocksLane = opponent.x > W * 0.78 &&
-    Math.abs(opponent.y - ball.y) < opponent.r + ball.r + 28;
+function takeAutoShot(car, attackDirection, opponentCar, state) {
+  state.shotCooldown = 2.1;
+  state.shotCount++;
+  state.possessionTimer = 0;
+  const goalPlane = attackDirection > 0 ? W - WALL : WALL;
+  const distanceToGoal = Math.max(80, (goalPlane - ball.x) * attackDirection);
+  const opponentBlocksLane = attackDirection > 0
+    ? opponentCar.x > W * 0.78 && Math.abs(opponentCar.y - ball.y) < opponentCar.r + ball.r + 28
+    : opponentCar.x < W * 0.22 && Math.abs(opponentCar.y - ball.y) < opponentCar.r + ball.r + 28;
   const bankShot = distanceToGoal > 300 &&
-    (opponentBlocksLane || autoShotCount % 2 === 1);
+    (opponentBlocksLane || state.shotCount % 2 === 1);
   const targetY = bankShot
     ? GOAL_TOP + ball.r - 12
     : clamp(ball.y, GOAL_TOP + ball.r + 24, FLOOR - ball.r - 12);
@@ -859,58 +892,65 @@ function takeAutoShot() {
     shotVy = (safeTargetY - ball.y - 525 * safeTime * safeTime) / safeTime;
   }
 
-  ball.vx = clamp(shotSpeed, 620, 1500);
+  ball.vx = attackDirection * clamp(shotSpeed, 620, 1500);
   ball.vy = clamp(shotVy, -1050, 900);
   if (ball.y < FLOOR - ball.r - 55) ball.vy = Math.min(ball.vy, -155);
-  const aerialShot = player.y < FLOOR - player.r - 80 || Math.abs(player.stuntSpin) > Math.PI;
-  awardTrick(
-    bankShot ? aerialShot ? "AERIAL CROSSBAR BANK" : "CROSSBAR BANK" : aerialShot ? "AERIAL STRIKE" : "POWER SHOT",
-    bankShot ? aerialShot ? 1200 : 900 : aerialShot ? 800 : 500,
-  );
+  const aerialShot = car.y < FLOOR - car.r - 80 || Math.abs(car.stuntSpin) > Math.PI;
+  if (car === player) {
+    awardTrick(
+      bankShot ? aerialShot ? "AERIAL CROSSBAR BANK" : "CROSSBAR BANK" : aerialShot ? "AERIAL STRIKE" : "POWER SHOT",
+      bankShot ? aerialShot ? 1200 : 900 : aerialShot ? 800 : 500,
+    );
+  }
 }
 
-function guideAutoBall(dt) {
-  const goalPlane = W - WALL;
-  const distanceToGoal = goalPlane - ball.x;
-  const opponentBlocksLane = opponent.x > W * 0.78 &&
-    Math.abs(opponent.y - ball.y) < opponent.r + ball.r + 28;
-  const setUpAerial = autoFlickCooldown <= 0 &&
-    autoPossessionTimer >= 0.5 &&
-    player.grounded &&
-    ball.x > W * 0.48 &&
-    ball.x < W * 0.78 &&
+function guideAutoBall(car, attackDirection, opponentCar, state, dt) {
+  const goalPlane = attackDirection > 0 ? W - WALL : WALL;
+  const distanceToGoal = (goalPlane - ball.x) * attackDirection;
+  const opponentBlocksLane = attackDirection > 0
+    ? opponentCar.x > W * 0.78 && Math.abs(opponentCar.y - ball.y) < opponentCar.r + ball.r + 28
+    : opponentCar.x < W * 0.22 && Math.abs(opponentCar.y - ball.y) < opponentCar.r + ball.r + 28;
+  const inAerialSetupLane = attackDirection > 0
+    ? ball.x > W * 0.48 && ball.x < W * 0.78
+    : ball.x < W * 0.52 && ball.x > W * 0.22;
+  const setUpAerial = state.flickCooldown <= 0 &&
+    state.possessionTimer >= 0.5 &&
+    car.grounded &&
+    inAerialSetupLane &&
     ball.y > FLOOR - ball.r - 50;
 
   if (setUpAerial) {
-    jumpCar(player, 1);
-    ball.vx = clamp(Math.max(ball.vx, player.vx * 0.48) + 90, 150, 680);
+    jumpCar(car, attackDirection);
+    ball.vx = attackDirection * clamp(Math.max(Math.abs(ball.vx), Math.abs(car.vx) * 0.48) + 90, 150, 680);
     ball.vy = Math.min(ball.vy, -540);
-    autoPossessionTimer = 0.2;
-    autoJumpCooldown = 0.9;
-    autoFlickCooldown = 3.5;
-    autoShotCooldown = Math.max(autoShotCooldown, 0.45);
-    ballShieldTimer = 1.1;
-    awardTrick("CONTROLLED FLICK", 450);
+    state.possessionTimer = 0.2;
+    state.jumpCooldown = 0.9;
+    state.flickCooldown = 3.5;
+    state.shotCooldown = Math.max(state.shotCooldown, 0.45);
+    state.shieldTimer = 1.1;
+    if (car === player) awardTrick("CONTROLLED FLICK", 450);
     return;
   }
 
-  const shotOpportunity = ball.x > W * 0.59 &&
-    autoPossessionTimer >= 1.2 &&
-    autoShotCooldown <= 0 &&
+  const inShootingThird = attackDirection > 0 ? ball.x > W * 0.59 : ball.x < W * 0.41;
+  const shotOpportunity = inShootingThird &&
+    state.possessionTimer >= 1.2 &&
+    state.shotCooldown <= 0 &&
     (!opponentBlocksLane || distanceToGoal < 300 || ball.y < FLOOR - ball.r - 180);
 
   if (shotOpportunity) {
-    ballShieldTimer = 1.5;
-    takeAutoShot();
+    state.shieldTimer = 1.5;
+    takeAutoShot(car, attackDirection, opponentCar, state);
     return;
   }
 
   const carrySpeed = (ball.x < W * 0.66 ? 270 : 210) +
-    Math.sin(autoPossessionTimer * 4.5) * 55;
-  ball.vx = clamp(ball.vx + (carrySpeed - ball.vx) * 0.08, 80, 440);
-  if (!player.grounded) {
+    Math.sin(state.possessionTimer * 4.5) * 55;
+  const directedCarrySpeed = attackDirection * carrySpeed;
+  ball.vx = clamp(ball.vx + (directedCarrySpeed - ball.vx) * 0.08, -440, 440);
+  if (!car.grounded) {
     const carryHeight = clamp(
-      player.y - player.r - ball.r * 0.45,
+      car.y - car.r - ball.r * 0.45,
       GOAL_TOP + ball.r + 12,
       FLOOR - ball.r - 8,
     );
@@ -999,40 +1039,64 @@ function updateBall(dt) {
     ball.vx = -Math.abs(ball.vx) * 0.78;
   }
 
-  const playerHitBall = circleHit(player, ball, 1.5);
-  const playerBallDistance = Math.hypot(player.x - ball.x, player.y - ball.y);
-  const closeToBall = autoDrive && playerBallDistance < player.r + ball.r + 50;
-  if (closeToBall) {
-    autoPossessionTimer = Math.min(3, autoPossessionTimer + dt);
-    ballShieldTimer = Math.max(ballShieldTimer, 0.3);
-    guideAutoBall(dt);
-  } else {
-    autoPossessionTimer = Math.max(0, autoPossessionTimer - dt * 1.5);
+  let blueShielded = false;
+  if (autoDrive && !remoteAutoDrive && autoDriveStates.blue.shieldTimer > 0) {
+    blueShielded = pushCarAwayFromBall(opponent);
   }
-  if (autoDrive && playerHitBall) ballShieldTimer = Math.max(ballShieldTimer, 0.45);
-  let opponentShielded = false;
-  if (autoDrive && ballShieldTimer > 0) {
-    const dx = opponent.x - ball.x;
-    const dy = opponent.y - ball.y;
-    const distance = Math.hypot(dx, dy) || 1;
-    const safeDistance = opponent.r + ball.r + 35;
-    if (distance < safeDistance) {
-      const nx = dx / distance;
-      const ny = dy / distance;
-      opponent.x = clamp(ball.x + nx * safeDistance, WALL + opponent.r, W - WALL - opponent.r);
-      opponent.y = clamp(ball.y + ny * safeDistance, opponent.r + 20, FLOOR - opponent.r);
-      opponent.vx = nx * Math.max(Math.abs(opponent.vx) * 0.5, 360);
-      opponent.vy = ny * Math.max(Math.abs(opponent.vy) * 0.35, 160);
-      opponentShielded = true;
-    }
+  let orangeShielded = false;
+  if (remoteAutoDrive && !autoDrive && multiplayer.role === "host" && autoDriveStates.orange.shieldTimer > 0) {
+    orangeShielded = pushCarAwayFromBall(player);
   }
-  const opponentHitBall = !opponentShielded && circleHit(opponent, ball, 1.42);
-  if (opponentHitBall) {
+
+  circleHit(player, ball, 1.5);
+  const opponentHitBall = !blueShielded && !orangeShielded && circleHit(opponent, ball, 1.42);
+  if (opponentHitBall && !remoteAutoDrive) {
     ball.vx = Math.min(ball.vx, -600 - Math.max(0, -opponent.vx) * 0.16);
     if (ball.y < FLOOR - ball.r - 55) ball.vy = Math.min(ball.vy, -125);
   }
+
+  const activeAutoDrivers = [];
+  if (autoDrive) activeAutoDrivers.push({ car: player, opposingCar: opponent, direction: 1, state: autoDriveStates.blue });
+  if (remoteAutoDrive && multiplayer.role === "host") {
+    activeAutoDrivers.push({ car: opponent, opposingCar: player, direction: -1, state: autoDriveStates.orange });
+  }
+  activeAutoDrivers.sort((a, b) =>
+    Math.hypot(a.car.x - ball.x, a.car.y - ball.y) -
+    Math.hypot(b.car.x - ball.x, b.car.y - ball.y)
+  );
+  const activeDriver = activeAutoDrivers[0];
+  for (const driver of activeAutoDrivers) {
+    const distance = Math.hypot(driver.car.x - ball.x, driver.car.y - ball.y);
+    if (driver === activeDriver && distance < driver.car.r + ball.r + 50) {
+      driver.state.possessionTimer = Math.min(3, driver.state.possessionTimer + dt);
+      driver.state.shieldTimer = Math.max(driver.state.shieldTimer, 0.3);
+      guideAutoBall(driver.car, driver.direction, driver.opposingCar, driver.state, dt);
+    } else {
+      driver.state.possessionTimer = Math.max(0, driver.state.possessionTimer - dt * 1.5);
+    }
+  }
+  if (!autoDrive) autoDriveStates.blue.possessionTimer = 0;
+  if (!remoteAutoDrive || multiplayer.role !== "host") {
+    autoDriveStates.orange.possessionTimer = 0;
+  }
+
   ball.vx = clamp(ball.vx, -1500, 1500);
   ball.vy = clamp(ball.vy, -1300, 1300);
+}
+
+function pushCarAwayFromBall(car) {
+  const dx = car.x - ball.x;
+  const dy = car.y - ball.y;
+  const distance = Math.hypot(dx, dy) || 1;
+  const safeDistance = car.r + ball.r + 35;
+  if (distance >= safeDistance) return false;
+  const nx = dx / distance;
+  const ny = dy / distance;
+  car.x = clamp(ball.x + nx * safeDistance, WALL + car.r, W - WALL - car.r);
+  car.y = clamp(ball.y + ny * safeDistance, car.r + 20, FLOOR - car.r);
+  car.vx = nx * Math.max(Math.abs(car.vx) * 0.5, 360);
+  car.vy = ny * Math.max(Math.abs(car.vy) * 0.35, 160);
+  return true;
 }
 
 function scoreGoal(side) {
@@ -1083,10 +1147,12 @@ function update(dt) {
     return;
   }
 
-  autoJumpCooldown = Math.max(0, autoJumpCooldown - dt);
-  ballShieldTimer = Math.max(0, ballShieldTimer - dt);
-  autoShotCooldown = Math.max(0, autoShotCooldown - dt);
-  autoFlickCooldown = Math.max(0, autoFlickCooldown - dt);
+  for (const state of Object.values(autoDriveStates)) {
+    state.jumpCooldown = Math.max(0, state.jumpCooldown - dt);
+    state.shieldTimer = Math.max(0, state.shieldTimer - dt);
+    state.shotCooldown = Math.max(0, state.shotCooldown - dt);
+    state.flickCooldown = Math.max(0, state.flickCooldown - dt);
+  }
   const playerControls = autoDrive ? getAutoDriveControls() : keys;
   updateCar(player, playerControls, dt);
   updateAI(dt);
@@ -1128,7 +1194,7 @@ function drawCar(car) {
     ctx.fill();
   }
 
-  if (car === player && playerSprite?.complete && playerSprite.naturalWidth) {
+  if (playerSprite?.complete && playerSprite.naturalWidth) {
     ctx.scale(-1, 1);
     ctx.shadowColor = car.glow;
     ctx.shadowBlur = 17;
@@ -1197,7 +1263,11 @@ function drawBall() {
   ctx.ellipse(ball.x, FLOOR - 4, ball.r * 1.2 * ballShadow, 10 * ballShadow, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  if (autoDrive && ballShieldTimer > 0) {
+  const activeShield = Math.max(
+    autoDrive ? autoDriveStates.blue.shieldTimer : 0,
+    remoteAutoDrive ? autoDriveStates.orange.shieldTimer : 0,
+  );
+  if (activeShield > 0) {
     ctx.save();
     ctx.globalAlpha = 0.28 + Math.sin(performance.now() * 0.012) * 0.08;
     ctx.strokeStyle = "#72f6c0";
@@ -1513,11 +1583,26 @@ bindHoldButton("aimButton", "up");
 bindHoldButton("trickButton", "trickRight");
 
 function toggleAutoDrive() {
-  if (multiplayer.role === "guest") return;
+  if (multiplayer.role === "guest") {
+    guestAutoDrive = !guestAutoDrive;
+    if (!guestAutoDrive) {
+      autoDriveStates.orange.possessionTimer = 0;
+      autoDriveStates.orange.shieldTimer = 0;
+    }
+    updateMultiplayerControls();
+    sendNetworkMessage({
+      type: "input",
+      autoDrive: guestAutoDrive,
+      controls: safeRemoteControls(keys),
+    });
+    return;
+  }
   autoDrive = !autoDrive;
-  autoDriveButton.setAttribute("aria-pressed", String(autoDrive));
-  autoDriveLabel.textContent = `AUTO DRIVE: ${autoDrive ? "ON" : "OFF"}`;
-  autoDriveButton.classList.toggle("enabled", autoDrive);
+  if (!autoDrive) {
+    autoDriveStates.blue.possessionTimer = 0;
+    autoDriveStates.blue.shieldTimer = 0;
+  }
+  updateMultiplayerControls();
 }
 
 document.getElementById("jumpButton").addEventListener("pointerdown", (event) => {
@@ -1538,7 +1623,7 @@ function clearControls() {
     button.classList.remove("active");
   });
   if (multiplayer.role === "guest") {
-    sendNetworkMessage({ type: "input", controls: { ...EMPTY_CONTROLS } });
+    sendNetworkMessage({ type: "input", autoDrive: guestAutoDrive, controls: { ...EMPTY_CONTROLS } });
   }
 }
 
