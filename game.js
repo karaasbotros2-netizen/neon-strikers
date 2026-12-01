@@ -49,6 +49,7 @@ let ballShieldTimer = 0;
 let autoShotCooldown = 0;
 let autoShotCount = 0;
 let autoPossessionTimer = 0;
+let autoFlickCooldown = 0;
 let trickScore = 0;
 let audioEnabled = true;
 let audioContext = null;
@@ -126,6 +127,7 @@ function resetPositions(kickoff = true) {
   ballShieldTimer = 0;
   autoShotCooldown = 0;
   autoPossessionTimer = 0;
+  autoFlickCooldown = 0;
 }
 
 function beep(frequency = 440, duration = 0.08) {
@@ -872,6 +874,26 @@ function guideAutoBall(dt) {
   const distanceToGoal = goalPlane - ball.x;
   const opponentBlocksLane = opponent.x > W * 0.78 &&
     Math.abs(opponent.y - ball.y) < opponent.r + ball.r + 28;
+  const setUpAerial = autoFlickCooldown <= 0 &&
+    autoPossessionTimer >= 0.5 &&
+    player.grounded &&
+    ball.x > W * 0.48 &&
+    ball.x < W * 0.78 &&
+    ball.y > FLOOR - ball.r - 50;
+
+  if (setUpAerial) {
+    jumpCar(player, 1);
+    ball.vx = clamp(Math.max(ball.vx, player.vx * 0.48) + 90, 150, 680);
+    ball.vy = Math.min(ball.vy, -540);
+    autoPossessionTimer = 0.2;
+    autoJumpCooldown = 0.9;
+    autoFlickCooldown = 3.5;
+    autoShotCooldown = Math.max(autoShotCooldown, 0.45);
+    ballShieldTimer = 1.1;
+    awardTrick("CONTROLLED FLICK", 450);
+    return;
+  }
+
   const shotOpportunity = ball.x > W * 0.59 &&
     autoPossessionTimer >= 1.2 &&
     autoShotCooldown <= 0 &&
@@ -883,8 +905,9 @@ function guideAutoBall(dt) {
     return;
   }
 
-  const carrySpeed = ball.x < W * 0.66 ? 320 : 245;
-  ball.vx = clamp(ball.vx + (carrySpeed - ball.vx) * 0.12, 100, 520);
+  const carrySpeed = (ball.x < W * 0.66 ? 270 : 210) +
+    Math.sin(autoPossessionTimer * 4.5) * 55;
+  ball.vx = clamp(ball.vx + (carrySpeed - ball.vx) * 0.08, 80, 440);
   if (!player.grounded) {
     const carryHeight = clamp(
       player.y - player.r - ball.r * 0.45,
@@ -1063,6 +1086,7 @@ function update(dt) {
   autoJumpCooldown = Math.max(0, autoJumpCooldown - dt);
   ballShieldTimer = Math.max(0, ballShieldTimer - dt);
   autoShotCooldown = Math.max(0, autoShotCooldown - dt);
+  autoFlickCooldown = Math.max(0, autoFlickCooldown - dt);
   const playerControls = autoDrive ? getAutoDriveControls() : keys;
   updateCar(player, playerControls, dt);
   updateAI(dt);
