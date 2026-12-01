@@ -121,6 +121,11 @@ const ball = {
   x: W / 2, y: FLOOR - 74, vx: 0, vy: 0, r: 46,
   trail: []
 };
+let carSprite = null;
+if (typeof Image !== "undefined") {
+  carSprite = new Image();
+  carSprite.src = "player-car.png";
+}
 
 function resetPositions(kickoff = true) {
   player.x = 500; player.y = FLOOR - player.r;
@@ -1181,6 +1186,17 @@ function drawCar(car) {
     ctx.fill();
   }
 
+  if (carSprite?.complete && carSprite.naturalWidth > 0) {
+    ctx.save();
+    ctx.scale(-1, 1);
+    ctx.shadowColor = car.glow;
+    ctx.shadowBlur = 20;
+    ctx.drawImage(carSprite, -62, -58, 124, 124);
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
   const wheel = (x, y) => {
     ctx.save();
     ctx.translate(x, y);
@@ -1477,17 +1493,18 @@ function drawBall() {
 
 function drawArena() {
   const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, "#102f54");
-  sky.addColorStop(.62, "#0a1b31");
-  sky.addColorStop(1, "#07101c");
+  sky.addColorStop(0, "#24383b");
+  sky.addColorStop(.42, "#121e20");
+  sky.addColorStop(1, "#090e10");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
 
   drawCrowd();
 
   const floor = ctx.createLinearGradient(0, FIELD_TOP, 0, FLOOR);
-  floor.addColorStop(0, "#2c7449");
-  floor.addColorStop(1, "#123c2a");
+  floor.addColorStop(0, "#397653");
+  floor.addColorStop(.58, "#24543f");
+  floor.addColorStop(1, "#173a30");
   ctx.fillStyle = floor;
   ctx.beginPath();
   ctx.moveTo(0, FIELD_TOP); ctx.lineTo(W, FIELD_TOP); ctx.lineTo(W, FLOOR); ctx.lineTo(0, FLOOR);
@@ -1496,7 +1513,7 @@ function drawArena() {
 
   for (let stripe = 0; stripe < 12; stripe++) {
     const top = FIELD_TOP + 18 + stripe * 34;
-    ctx.fillStyle = stripe % 2 ? "rgba(3,25,17,.11)" : "rgba(123,203,113,.08)";
+    ctx.fillStyle = stripe % 2 ? "rgba(5,22,17,.12)" : "rgba(198,239,130,.055)";
     ctx.fillRect(0, top, W, 34);
   }
 
@@ -1511,12 +1528,12 @@ function drawArena() {
 
 function drawCrowd() {
   const stand = ctx.createLinearGradient(0, 105, 0, FIELD_TOP);
-  stand.addColorStop(0, "#26384d");
-  stand.addColorStop(1, "#101c2b");
+  stand.addColorStop(0, "#273536");
+  stand.addColorStop(1, "#111a1a");
   ctx.fillStyle = stand;
   ctx.fillRect(0, 105, W, FIELD_TOP - 105);
 
-  const crowdColors = ["#9ab6cf", "#647d9d", "#cf806a", "#e3c18b", "#54a1ad", "#d9e2e8"];
+  const crowdColors = ["#9cae9a", "#657b75", "#d28864", "#d6c38c", "#62a39a", "#d9dfcf"];
   for (let row = 0; row < 10; row++) {
     const y = 124 + row * 28;
     ctx.fillStyle = row % 2 ? "rgba(4,10,18,.28)" : "rgba(255,255,255,.045)";
@@ -1531,21 +1548,21 @@ function drawCrowd() {
   ctx.globalAlpha = 1;
 
   const roof = ctx.createLinearGradient(0, 0, 0, 115);
-  roof.addColorStop(0, "#101d2d");
-  roof.addColorStop(1, "#27394b");
+  roof.addColorStop(0, "#101718");
+  roof.addColorStop(1, "#2c3a36");
   ctx.fillStyle = roof;
   ctx.fillRect(0, 0, W, 112);
-  ctx.fillStyle = "rgba(228,245,255,.72)";
+  ctx.fillStyle = "rgba(234,246,218,.7)";
   for (let x = 70; x < W; x += 230) {
     ctx.beginPath();
     ctx.ellipse(x, 101, 48, 7, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.fillStyle = "#142232";
+  ctx.fillStyle = "#182321";
   ctx.fillRect(0, FIELD_TOP - 14, W, 14);
-  ctx.fillStyle = "rgba(57,217,255,.28)";
+  ctx.fillStyle = "rgba(76,190,255,.3)";
   ctx.fillRect(0, FIELD_TOP - 14, W / 2, 4);
-  ctx.fillStyle = "rgba(255,157,56,.28)";
+  ctx.fillStyle = "rgba(255,143,84,.3)";
   ctx.fillRect(W / 2, FIELD_TOP - 14, W / 2, 4);
 }
 
@@ -1631,33 +1648,42 @@ function drawEndWall(side) {
 }
 
 function drawHUD() {
-  ctx.fillStyle = "rgba(5,10,18,.72)";
-  roundedRect(W / 2 - 150, 28, 300, 82, 14);
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,.4)";
+  ctx.shadowBlur = 22;
+  ctx.fillStyle = "rgba(10,16,19,.84)";
+  roundedRect(W / 2 - 190, 24, 380, 100, 18);
   ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = "rgba(233,245,224,.13)";
+  ctx.lineWidth = 2;
+  roundedRect(W / 2 - 190, 24, 380, 100, 18);
+  ctx.stroke();
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = "900 52px Arial";
-  ctx.fillStyle = "#39d9ff";
-  ctx.fillText(blueScore, W / 2 - 72, 69);
-  ctx.fillStyle = "rgba(255,255,255,.22)";
-  ctx.fillRect(W / 2 - 18, 51, 36, 4);
-  ctx.fillStyle = "#ff9d38";
-  ctx.fillText(orangeScore, W / 2 + 72, 69);
+  ctx.font = "900 54px Arial";
+  ctx.fillStyle = "#52caff";
+  ctx.fillText(blueScore, W / 2 - 92, 63);
+  ctx.fillStyle = "rgba(235,245,230,.3)";
+  ctx.fillRect(W / 2 - 20, 43, 40, 3);
+  ctx.fillStyle = "#ff9858";
+  ctx.fillText(orangeScore, W / 2 + 92, 63);
 
   const time = Math.max(0, Math.ceil(matchTime));
   const seconds = String(time % 60).padStart(2, "0");
-  ctx.fillStyle = "#fff";
-  ctx.font = "900 24px Arial";
-  ctx.fillText(`${Math.floor(time / 60)}:${seconds}`, W / 2, 115);
+  ctx.fillStyle = "#f3f5ef";
+  ctx.font = "800 22px Arial";
+  ctx.fillText(`${Math.floor(time / 60)}:${seconds}`, W / 2, 91);
 
   ctx.textAlign = "left";
-  ctx.font = "900 17px Arial";
-  ctx.fillStyle = "#b8d5e8";
-  ctx.fillText("TRICKS", W / 2 + 190, 62);
-  ctx.font = "900 26px Arial";
-  ctx.fillStyle = "#72f6c0";
-  ctx.fillText(String(trickScore), W / 2 + 190, 94);
+  ctx.font = "800 15px Arial";
+  ctx.fillStyle = "#9ca9a2";
+  ctx.fillText("STYLE", W / 2 + 214, 57);
+  ctx.font = "900 25px Arial";
+  ctx.fillStyle = "#d9ff58";
+  ctx.fillText(String(trickScore), W / 2 + 214, 88);
+  ctx.restore();
 }
 
 function drawBoost(car, x, y, color) {
