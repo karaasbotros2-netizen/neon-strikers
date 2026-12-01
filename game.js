@@ -987,11 +987,11 @@ function updateBall(dt) {
       ball.vx = -Math.abs(ball.vx) * 0.78;
     }
 
-    if (ball.x < WALL && ball.x <= ball.r + 10) {
+    if (ball.x < WALL && ball.x + ball.r < WALL) {
       scoreGoal("orange");
       return;
     }
-    if (ball.x > W - WALL && ball.x >= W - ball.r - 10) {
+    if (ball.x > W - WALL && ball.x - ball.r > W - WALL) {
       scoreGoal("blue");
       return;
     }
@@ -1475,39 +1475,11 @@ function drawArena() {
     ctx.fillRect(0, top, W, 34);
   }
 
-  ctx.strokeStyle = "rgba(234,255,235,.16)";
-  ctx.lineWidth = 2;
-  for (let x = -500; x <= W + 500; x += 160) {
-    ctx.beginPath(); ctx.moveTo(W / 2, FIELD_TOP); ctx.lineTo(x, FLOOR); ctx.stroke();
-  }
-  for (let y = FIELD_TOP + 45; y < FLOOR; y += 54) {
-    const inset = (y - FIELD_TOP) * 0.6;
-    ctx.beginPath(); ctx.moveTo(inset, y); ctx.lineTo(W - inset, y); ctx.stroke();
-  }
-
-  ctx.strokeStyle = "rgba(232,255,239,.75)";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(0, FLOOR - 4); ctx.lineTo(W, FLOOR - 4);
-  ctx.stroke();
-
-  ctx.strokeStyle = "rgba(238,255,244,.82)";
-  ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(W / 2, FIELD_TOP); ctx.lineTo(W / 2, FLOOR); ctx.stroke();
-  const centerY = (FIELD_TOP + FLOOR) / 2;
-  ctx.beginPath();
-  ctx.ellipse(W / 2, centerY, 155, 54, 0, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = "rgba(238,255,244,.82)";
-  ctx.beginPath(); ctx.arc(W / 2, centerY, 7, 0, Math.PI * 2); ctx.fill();
-
   drawGoal(WALL, "blue");
   drawGoal(W - WALL, "orange");
   drawEndWall("blue");
   drawEndWall("orange");
 
-  ctx.fillStyle = "rgba(226,255,232,.48)";
-  ctx.fillRect(W / 2 - 2, FLOOR - 90, 4, 90);
   ctx.fillStyle = "#172b25";
   ctx.fillRect(0, FLOOR, W, H - FLOOR);
 }
