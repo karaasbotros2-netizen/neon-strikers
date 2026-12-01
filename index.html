@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#07111f" />
+    <title>Neon Strikers</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark"></span><span>NEON <b>STRIKERS</b></span></div>
+        <div class="topbar-meta">
+          <span class="live-pill"><i></i> ARCADE MATCH</span>
+          <span id="networkStatus" class="network-status">OFFLINE</span>
+          <button id="partyButton" class="icon-button party-button" aria-haspopup="dialog">PARTY</button>
+          <button id="pauseButton" class="icon-button pause-button" aria-label="Pause match" aria-pressed="false">PAUSE <kbd>ESC</kbd></button>
+          <button id="soundButton" class="icon-button" aria-label="Toggle sound">SFX ON</button>
+        </div>
+      </header>
+
+      <section class="arena-wrap" aria-label="Game arena">
+        <canvas id="gameCanvas" width="1920" height="1080"></canvas>
+        <div id="countdown" class="countdown"></div>
+        <span id="trickScore" hidden>0</span>
+        <div id="trickCallout" class="trick-callout"></div>
+        <div class="touch-controls" aria-label="Touch controls">
+          <div class="move-controls">
+            <button id="leftButton" class="control-button" aria-label="Move left">◀</button>
+            <button id="rightButton" class="control-button" aria-label="Move right">▶</button>
+          </div>
+          <div class="action-controls">
+            <button id="aimButton" class="control-button aim" aria-label="Aim up">↗<small>W</small></button>
+            <button id="boostButton" class="control-button boost" aria-label="Boost"><span>⚡</span><small>J</small></button>
+            <button id="jumpButton" class="control-button jump" aria-label="Jump"><span>▲</span><small>K</small></button>
+            <button id="trickButton" class="control-button trick" aria-label="Air roll">⟳<small>E</small></button>
+          </div>
+        </div>
+        <div id="resultOverlay" class="result-overlay" hidden>
+          <div class="result-card">
+            <span class="eyebrow">FULL TIME</span>
+            <h2 id="winnerText">BLUE WINS</h2>
+            <p id="finalScore">0 — 0</p>
+            <button id="playAgainButton" class="restart-button">PLAY AGAIN</button>
+          </div>
+        </div>
+        <div id="pauseOverlay" class="result-overlay pause-overlay" hidden>
+          <div class="result-card" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+            <span class="eyebrow">MATCH PAUSED</span>
+            <h2 id="pauseTitle">TAKE A BREATHER</h2>
+            <p id="pauseMessage">Press <kbd>ESC</kbd> to resume when you're ready.</p>
+            <div class="pause-actions">
+              <button id="resumeButton" class="restart-button">RESUME</button>
+              <button id="pauseRestartButton" class="restart-button">RESTART MATCH</button>
+            </div>
+          </div>
+        </div>
+        <div id="partyOverlay" class="result-overlay party-overlay" hidden>
+          <div class="result-card" role="dialog" aria-modal="true" aria-labelledby="partyTitle">
+            <button id="closePartyButton" class="party-close" aria-label="Close party menu">×</button>
+            <span class="eyebrow">PLAY WITH FRIENDS</span>
+            <h2 id="partyTitle">PRIVATE PARTY</h2>
+            <p id="partyMessage" class="party-message">Create a room and share its code, or join a friend's room.</p>
+            <div id="partySetup" class="party-setup">
+              <button id="createPartyButton" class="restart-button party-primary">CREATE PARTY</button>
+              <label for="partyCodeInput">JOIN WITH A PARTY CODE</label>
+              <div class="party-join">
+                <input id="partyCodeInput" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="6-CHAR CODE" aria-label="Party code" />
+                <button id="joinPartyButton" class="restart-button">JOIN</button>
+              </div>
+            </div>
+            <div id="partyLobby" class="party-lobby" hidden>
+              <span class="eyebrow">SHARE THIS CODE</span>
+              <strong id="partyCode" class="party-code">------</strong>
+              <div class="pause-actions">
+                <button id="copyPartyCodeButton" class="restart-button">COPY CODE</button>
+                <button id="leavePartyButton" class="restart-button">LEAVE PARTY</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="match-panel">
+        <div>
+          <span class="eyebrow">1V1 • NEON CIRCUIT</span>
+          <h1 id="matchStatus">Kickoff</h1>
+        </div>
+        <div class="control-hint"><span><kbd>A</kbd><kbd>D</kbd> DRIVE</span><span><kbd>W</kbd> AIM UP</span><span><kbd>J</kbd> BOOST</span><span><kbd>K</kbd> JUMP / FLIP</span><span><kbd>Q</kbd><kbd>E</kbd> AIR ROLL</span></div>
+        <div class="panel-actions">
+          <button id="autoDriveButton" class="auto-button" aria-pressed="false"><span id="autoDriveLabel">AUTO DRIVE: OFF</span><kbd>F</kbd></button>
+          <button id="restartButton" class="restart-button">RESTART</button>
+        </div>
+      </section>
+    </main>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <script src="game.js"></script>
+  </body>
+</html>
