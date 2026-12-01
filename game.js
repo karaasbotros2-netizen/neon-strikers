@@ -30,6 +30,7 @@ const FIELD_TOP = 420;
 const WALL = 330;
 const GOAL_TOP = 630;
 const GOAL_BOTTOM = FLOOR;
+const BALL_STEP = 1 / 120;
 const keys = {
   left: false, right: false, up: false, down: false,
   jump: false, boost: false, trickLeft: false, trickRight: false,
@@ -959,84 +960,45 @@ function guideAutoBall(car, attackDirection, opponentCar, state, dt) {
 }
 
 function updateBall(dt) {
-  ball.vy += 1050 * dt;
-  ball.vx *= 0.999;
-  ball.x += ball.vx * dt;
-  ball.y += ball.vy * dt;
+  const steps = Math.max(1, Math.ceil(dt / BALL_STEP));
+  const step = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    const onGround = ball.y + ball.r >= FLOOR - 0.1 && ball.vy >= 0;
+    ball.vy += 1050 * step;
+    ball.vx *= Math.exp(-(onGround ? 0.5 : 0.06) * step);
+    ball.x += ball.vx * step;
+    ball.y += ball.vy * step;
+
+    if (ball.y + ball.r > FLOOR) {
+      ball.y = FLOOR - ball.r;
+      ball.vy = Math.abs(ball.vy) < 90 ? 0 : -ball.vy * 0.84;
+    }
+    if (ball.y - ball.r < 20) {
+      ball.y = 20 + ball.r;
+      ball.vy = Math.abs(ball.vy) * 0.82;
+    }
+
+    const fitsGoalOpening = ball.y - ball.r >= GOAL_TOP && ball.y + ball.r <= FLOOR;
+    if (ball.x - ball.r < WALL && !fitsGoalOpening) {
+      ball.x = WALL + ball.r;
+      ball.vx = Math.abs(ball.vx) * 0.78;
+    } else if (ball.x + ball.r > W - WALL && !fitsGoalOpening) {
+      ball.x = W - WALL - ball.r;
+      ball.vx = -Math.abs(ball.vx) * 0.78;
+    }
+
+    if (ball.x < WALL && ball.x <= ball.r + 10) {
+      scoreGoal("orange");
+      return;
+    }
+    if (ball.x > W - WALL && ball.x >= W - ball.r - 10) {
+      scoreGoal("blue");
+      return;
+    }
+  }
 
   ball.trail.unshift({ x: ball.x, y: ball.y });
   if (ball.trail.length > 12) ball.trail.pop();
-
-  if (ball.y + ball.r > FLOOR) {
-    ball.y = FLOOR - ball.r;
-    ball.vy *= -0.84;
-    ball.vx *= 0.992;
-  }
-  if (ball.y - ball.r < 20) {
-    ball.y = 20 + ball.r;
-    ball.vy = Math.abs(ball.vy) * 0.82;
-  }
-
-  const leftGoal = ball.x < WALL;
-  const rightGoal = ball.x > W - WALL;
-  const leftCrossbar = ball.vx < 0 &&
-    ball.x > WALL &&
-    ball.x - ball.r < WALL &&
-    ball.y - ball.r < GOAL_TOP &&
-    ball.y + ball.r > GOAL_TOP;
-  const rightCrossbar = ball.vx > 0 &&
-    ball.x < W - WALL &&
-    ball.x + ball.r > W - WALL &&
-    ball.y - ball.r < GOAL_TOP &&
-    ball.y + ball.r > GOAL_TOP;
-
-  if (leftCrossbar) {
-    ball.x = WALL - ball.r - 1;
-    ball.y = GOAL_TOP + ball.r;
-    ball.vx = -Math.abs(ball.vx) * 0.78;
-    ball.vy = Math.abs(ball.vy) * 0.82;
-  } else if (rightCrossbar) {
-    ball.x = W - WALL + ball.r + 1;
-    ball.y = GOAL_TOP + ball.r;
-    ball.vx = Math.abs(ball.vx) * 0.78;
-    ball.vy = Math.abs(ball.vy) * 0.82;
-  }
-
-  if (leftGoal && ball.y - ball.r < GOAL_TOP) {
-    ball.y = GOAL_TOP + ball.r;
-    ball.vy = Math.abs(ball.vy) * 0.78;
-  } else if (rightGoal && ball.y - ball.r < GOAL_TOP) {
-    ball.y = GOAL_TOP + ball.r;
-    ball.vy = Math.abs(ball.vy) * 0.78;
-  }
-
-  if (leftGoal && ball.x <= ball.r + 10) {
-    scoreGoal("orange");
-    return;
-  }
-  if (rightGoal && ball.x >= W - ball.r - 10) {
-    scoreGoal("blue");
-    return;
-  }
-
-  const fitsGoalOpening = ball.y - ball.r >= GOAL_TOP && ball.y + ball.r <= FLOOR;
-  if (ball.x - ball.r < WALL && !fitsGoalOpening) {
-    ball.x = WALL + ball.r;
-    ball.vx = Math.abs(ball.vx) * 0.78;
-  }
-  if (ball.x + ball.r > W - WALL && !fitsGoalOpening) {
-    ball.x = W - WALL - ball.r;
-    ball.vx = -Math.abs(ball.vx) * 0.78;
-  }
-
-  if (leftGoal && ball.x - ball.r < 8) {
-    ball.x = 8 + ball.r;
-    ball.vx = Math.abs(ball.vx) * 0.78;
-  }
-  if (rightGoal && ball.x + ball.r > W - 8) {
-    ball.x = W - 8 - ball.r;
-    ball.vx = -Math.abs(ball.vx) * 0.78;
-  }
 
   let blueShielded = false;
   if (autoDrive && !remoteAutoDrive && autoDriveStates.blue.shieldTimer > 0) {
