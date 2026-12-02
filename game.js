@@ -1445,9 +1445,9 @@ function drawBall() {
   if (activeShield > 0) {
     ctx.save();
     ctx.globalAlpha = 0.28 + Math.sin(performance.now() * 0.012) * 0.08;
-    ctx.strokeStyle = "#72f6c0";
+    ctx.strokeStyle = "#d9ff58";
     ctx.lineWidth = 5;
-    ctx.shadowColor = "#72f6c0";
+    ctx.shadowColor = "#d9ff58";
     ctx.shadowBlur = 20;
     ctx.beginPath();
     ctx.arc(ball.x, ball.y, ball.r + 18, 0, Math.PI * 2);
@@ -1652,12 +1652,12 @@ function drawHUD() {
   ctx.shadowColor = "rgba(0,0,0,.4)";
   ctx.shadowBlur = 22;
   ctx.fillStyle = "rgba(10,16,19,.84)";
-  roundedRect(W / 2 - 190, 24, 380, 100, 18);
+  roundedRect(W / 2 - 230, 24, 460, 100, 18);
   ctx.fill();
   ctx.shadowBlur = 0;
   ctx.strokeStyle = "rgba(233,245,224,.13)";
   ctx.lineWidth = 2;
-  roundedRect(W / 2 - 190, 24, 380, 100, 18);
+  roundedRect(W / 2 - 230, 24, 460, 100, 18);
   ctx.stroke();
 
   ctx.textAlign = "center";
@@ -1686,20 +1686,34 @@ function drawHUD() {
   ctx.restore();
 }
 
-function drawBoost(car, x, y, color) {
-  ctx.fillStyle = "rgba(5,10,18,.72)";
-  roundedRect(x, y, 190, 18, 9);
+function drawBoost(car, x, y, color, label, alignRight = false) {
+  const width = 220;
+  const barY = y + 28;
+  const fillWidth = (width - 4) * car.boost / 100;
+  ctx.save();
+  ctx.textAlign = alignRight ? "right" : "left";
+  ctx.textBaseline = "middle";
+  ctx.font = "800 14px Arial";
+  ctx.fillStyle = color;
+  ctx.fillText(label, alignRight ? x + width : x, y + 8);
+  ctx.textAlign = alignRight ? "left" : "right";
+  ctx.font = "800 13px Arial";
+  ctx.fillStyle = "#eef3e8";
+  ctx.fillText(`${Math.round(car.boost)}`, alignRight ? x : x + width, y + 8);
+  ctx.fillStyle = "rgba(5,10,11,.76)";
+  roundedRect(x, barY, width, 15, 7);
   ctx.fill();
   ctx.fillStyle = color;
-  roundedRect(x + 3, y + 3, 184 * car.boost / 100, 12, 6);
+  roundedRect(x + 2, barY + 2, Math.max(0, fillWidth), 11, 5);
   ctx.fill();
+  ctx.restore();
 }
 
 function render() {
   ctx.clearRect(0, 0, W, H);
   drawArena();
-  drawBoost(player, 36, 54, "#39d9ff");
-  drawBoost(opponent, W - 226, 54, "#ff9d38");
+  drawBoost(player, 38, 34, "#4cbefe", "BLUE / YOU");
+  drawBoost(opponent, W - 258, 34, "#ff9858", "ORANGE / RIVAL", true);
   drawBall();
   drawCar(player);
   drawCar(opponent);

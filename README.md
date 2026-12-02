@@ -1,6 +1,6 @@
-# Neon Strikers
+# Rocket League 2D
 
-A browser-based car-soccer game with solo play, Auto Drive, and one-on-one party matches.
+A browser-based 2D car-soccer game with solo play, Auto Drive, and one-on-one party matches.
 
 ## Play
 
