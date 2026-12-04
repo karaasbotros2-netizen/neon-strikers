@@ -28,8 +28,8 @@ const H = 1080;
 const FLOOR = 960;
 const FIELD_TOP = 420;
 const WALL = 330;
-const GOAL_TOP = 630;
-const GOAL_BOTTOM = FLOOR;
+const GOAL_TOP = 550;
+const GOAL_BOTTOM = 835;
 const BALL_STEP = 1 / 120;
 const keys = {
   left: false, right: false, up: false, down: false,
@@ -894,7 +894,7 @@ function takeAutoShot(car, attackDirection, opponentCar, state) {
     ? opponentCar.x > W * 0.78 && Math.abs(opponentCar.y - ball.y) < opponentCar.r + ball.r + 28
     : opponentCar.x < W * 0.22 && Math.abs(opponentCar.y - ball.y) < opponentCar.r + ball.r + 28;
   const goalTop = GOAL_TOP + ball.r + 12;
-  const goalBottom = FLOOR - ball.r - 12;
+  const goalBottom = GOAL_BOTTOM - ball.r - 12;
   const targetAwayFromKeeper = opponentCar.y < (goalTop + goalBottom) / 2
     ? goalBottom
     : goalTop;
@@ -912,7 +912,7 @@ function takeAutoShot(car, attackDirection, opponentCar, state) {
   let shotVy = (targetY - ball.y - 525 * travelTime * travelTime) / travelTime;
 
   if (Math.abs(shotVy) > 1050) {
-    const safeTargetY = clamp(ball.y, GOAL_TOP + ball.r + 28, FLOOR - ball.r - 16);
+    const safeTargetY = clamp(ball.y, GOAL_TOP + ball.r + 28, GOAL_BOTTOM - ball.r - 16);
     const safeDesiredTime = clamp(distanceToGoal / 1250, 0.18, 1.2);
     shotSpeed = clamp(distanceToGoal / safeDesiredTime, 620, 1500);
     travelTime = distanceToGoal / shotSpeed;
@@ -980,7 +980,7 @@ function guideAutoBall(car, attackDirection, opponentCar, state, dt) {
     const carryHeight = clamp(
       car.y - car.r - ball.r * 0.45,
       GOAL_TOP + ball.r + 12,
-      FLOOR - ball.r - 8,
+      GOAL_BOTTOM - ball.r - 8,
     );
     const verticalCorrection = clamp((carryHeight - ball.y) * 1.6 - ball.vy * 0.5, -360, 360);
     ball.vy = clamp(ball.vy + verticalCorrection * dt, -900, 900);
@@ -991,6 +991,7 @@ function updateBall(dt) {
   const steps = Math.max(1, Math.ceil(dt / BALL_STEP));
   const step = dt / steps;
   for (let i = 0; i < steps; i++) {
+    const previousX = ball.x;
     const onGround = ball.y + ball.r >= FLOOR - 0.1 && ball.vy >= 0;
     ball.vy += 1050 * step;
     ball.vx *= Math.exp(-(onGround ? 0.5 : 0.06) * step);
@@ -1006,13 +1007,28 @@ function updateBall(dt) {
       ball.vy = Math.abs(ball.vy) * 0.82;
     }
 
-    const fitsGoalOpening = ball.y - ball.r >= GOAL_TOP && ball.y + ball.r <= FLOOR;
-    if (ball.x - ball.r < WALL && !fitsGoalOpening) {
+    const fitsGoalOpening = ball.y - ball.r >= GOAL_TOP && ball.y + ball.r <= GOAL_BOTTOM;
+    if (previousX >= WALL + ball.r && ball.x < WALL + ball.r && !fitsGoalOpening) {
       ball.x = WALL + ball.r;
       ball.vx = Math.abs(ball.vx) * 0.78;
-    } else if (ball.x + ball.r > W - WALL && !fitsGoalOpening) {
+    } else if (previousX <= W - WALL - ball.r && ball.x > W - WALL - ball.r && !fitsGoalOpening) {
       ball.x = W - WALL - ball.r;
       ball.vx = -Math.abs(ball.vx) * 0.78;
+    }
+
+    if (ball.x < WALL && ball.y - ball.r < GOAL_TOP) {
+      ball.y = GOAL_TOP + ball.r;
+      ball.vy = Math.abs(ball.vy) * 0.78;
+    } else if (ball.x < WALL && ball.y + ball.r > GOAL_BOTTOM) {
+      ball.y = GOAL_BOTTOM - ball.r;
+      ball.vy = -Math.abs(ball.vy) * 0.78;
+    }
+    if (ball.x > W - WALL && ball.y - ball.r < GOAL_TOP) {
+      ball.y = GOAL_TOP + ball.r;
+      ball.vy = Math.abs(ball.vy) * 0.78;
+    } else if (ball.x > W - WALL && ball.y + ball.r > GOAL_BOTTOM) {
+      ball.y = GOAL_BOTTOM - ball.r;
+      ball.vy = -Math.abs(ball.vy) * 0.78;
     }
 
     if (ball.x < WALL && ball.x + ball.r < WALL) {
@@ -1493,18 +1509,19 @@ function drawBall() {
 
 function drawArena() {
   const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, "#24383b");
-  sky.addColorStop(.42, "#121e20");
-  sky.addColorStop(1, "#090e10");
+  sky.addColorStop(0, "#192c40");
+  sky.addColorStop(.42, "#101c29");
+  sky.addColorStop(1, "#080f19");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
 
   drawCrowd();
+  drawRoofNet();
 
   const floor = ctx.createLinearGradient(0, FIELD_TOP, 0, FLOOR);
-  floor.addColorStop(0, "#397653");
-  floor.addColorStop(.58, "#24543f");
-  floor.addColorStop(1, "#173a30");
+  floor.addColorStop(0, "#344c4b");
+  floor.addColorStop(.46, "#263839");
+  floor.addColorStop(1, "#121e25");
   ctx.fillStyle = floor;
   ctx.beginPath();
   ctx.moveTo(0, FIELD_TOP); ctx.lineTo(W, FIELD_TOP); ctx.lineTo(W, FLOOR); ctx.lineTo(0, FLOOR);
@@ -1513,29 +1530,67 @@ function drawArena() {
 
   for (let stripe = 0; stripe < 12; stripe++) {
     const top = FIELD_TOP + 18 + stripe * 34;
-    ctx.fillStyle = stripe % 2 ? "rgba(5,22,17,.12)" : "rgba(198,239,130,.055)";
+    ctx.fillStyle = stripe % 2 ? "rgba(4,11,19,.12)" : "rgba(178,214,220,.035)";
     ctx.fillRect(0, top, W, 34);
   }
 
-  drawGoal(WALL, "blue");
-  drawGoal(W - WALL, "orange");
+  const floorGlow = ctx.createRadialGradient(W / 2, FLOOR - 30, 80, W / 2, FLOOR - 30, 920);
+  floorGlow.addColorStop(0, "rgba(120,176,171,.13)");
+  floorGlow.addColorStop(1, "rgba(7,13,20,0)");
+  ctx.fillStyle = floorGlow;
+  ctx.fillRect(0, FIELD_TOP, W, FLOOR - FIELD_TOP);
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(182,220,220,.09)";
+  ctx.lineWidth = 3;
+  for (let x = -700; x <= W + 700; x += 175) {
+    ctx.beginPath();
+    ctx.moveTo(W / 2, FIELD_TOP + 10);
+    ctx.lineTo(x, FLOOR);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(7,14,20,.22)";
+  ctx.lineWidth = 10;
+  for (let y = FIELD_TOP + 90; y < FLOOR; y += 132) {
+    const inset = (y - FIELD_TOP) * 0.58;
+    ctx.beginPath();
+    ctx.moveTo(inset, y);
+    ctx.lineTo(W - inset, y);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(155,205,202,.13)";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.ellipse(W / 2, (FIELD_TOP + FLOOR) / 2, 168, 60, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
   drawEndWall("blue");
   drawEndWall("orange");
+  drawGoal(WALL, "blue");
+  drawGoal(W - WALL, "orange");
 
-  ctx.fillStyle = "#172b25";
+  const glassReflection = ctx.createLinearGradient(0, FLOOR - 100, 0, FLOOR);
+  glassReflection.addColorStop(0, "rgba(175,213,218,0)");
+  glassReflection.addColorStop(1, "rgba(175,213,218,.08)");
+  ctx.fillStyle = glassReflection;
+  ctx.fillRect(0, FLOOR - 100, W, 100);
+
+  ctx.fillStyle = "#10191f";
   ctx.fillRect(0, FLOOR, W, H - FLOOR);
 }
 
 function drawCrowd() {
-  const stand = ctx.createLinearGradient(0, 105, 0, FIELD_TOP);
-  stand.addColorStop(0, "#273536");
-  stand.addColorStop(1, "#111a1a");
+  const stand = ctx.createLinearGradient(0, 80, 0, FIELD_TOP);
+  stand.addColorStop(0, "#283849");
+  stand.addColorStop(.55, "#1c2a38");
+  stand.addColorStop(1, "#101a25");
   ctx.fillStyle = stand;
-  ctx.fillRect(0, 105, W, FIELD_TOP - 105);
+  ctx.fillRect(0, 80, W, FIELD_TOP - 80);
 
-  const crowdColors = ["#9cae9a", "#657b75", "#d28864", "#d6c38c", "#62a39a", "#d9dfcf"];
+  const crowdColors = ["#8ebce0", "#657e9a", "#d67f67", "#d8c797", "#52aab2", "#d9e3eb"];
   for (let row = 0; row < 10; row++) {
-    const y = 124 + row * 28;
+    const y = 95 + row * 29;
     ctx.fillStyle = row % 2 ? "rgba(4,10,18,.28)" : "rgba(255,255,255,.045)";
     ctx.fillRect(0, y + 15, W, 3);
     for (let column = 0; column < 120; column++) {
@@ -1547,18 +1602,43 @@ function drawCrowd() {
   }
   ctx.globalAlpha = 1;
 
+  for (let board = 0; board < 8; board++) {
+    const x = 96 + board * 245;
+    const y = 222 + (board % 2) * 24;
+    const width = 138 + (board % 3) * 18;
+    const accent = board % 2 ? "#ff9858" : "#52caff";
+    ctx.fillStyle = "rgba(5,11,19,.84)";
+    roundedRect(x, y, width, 54, 7);
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.globalAlpha = .68;
+    ctx.lineWidth = 3;
+    roundedRect(x, y, width, 54, 7);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = accent;
+    ctx.font = "900 12px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(board % 2 ? "BOOST GARAGE" : "CIRCUIT // 02", x + width / 2, y + 20);
+    ctx.fillStyle = "rgba(225,239,245,.74)";
+    ctx.fillRect(x + 18, y + 36, width - 36, 3);
+    ctx.fillStyle = accent;
+    ctx.fillRect(x + 18, y + 36, (width - 36) * (.35 + (board % 4) * .14), 3);
+  }
+
   const roof = ctx.createLinearGradient(0, 0, 0, 115);
-  roof.addColorStop(0, "#101718");
-  roof.addColorStop(1, "#2c3a36");
+  roof.addColorStop(0, "#0b111b");
+  roof.addColorStop(1, "#253345");
   ctx.fillStyle = roof;
-  ctx.fillRect(0, 0, W, 112);
-  ctx.fillStyle = "rgba(234,246,218,.7)";
+  ctx.fillRect(0, 0, W, 82);
+  ctx.fillStyle = "rgba(216,236,255,.72)";
   for (let x = 70; x < W; x += 230) {
     ctx.beginPath();
-    ctx.ellipse(x, 101, 48, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, 76, 48, 7, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.fillStyle = "#182321";
+  ctx.fillStyle = "#111c29";
   ctx.fillRect(0, FIELD_TOP - 14, W, 14);
   ctx.fillStyle = "rgba(76,190,255,.3)";
   ctx.fillRect(0, FIELD_TOP - 14, W / 2, 4);
@@ -1566,56 +1646,149 @@ function drawCrowd() {
   ctx.fillRect(W / 2, FIELD_TOP - 14, W / 2, 4);
 }
 
+function drawRoofNet() {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(W, 0);
+  ctx.lineTo(W, 350);
+  ctx.quadraticCurveTo(W * .72, 210, W / 2, 188);
+  ctx.quadraticCurveTo(W * .28, 210, 0, 350);
+  ctx.closePath();
+  ctx.clip();
+
+  const roofShade = ctx.createLinearGradient(0, 0, 0, 355);
+  roofShade.addColorStop(0, "rgba(4,9,17,.85)");
+  roofShade.addColorStop(.58, "rgba(8,15,24,.34)");
+  roofShade.addColorStop(1, "rgba(8,15,24,0)");
+  ctx.fillStyle = roofShade;
+  ctx.fillRect(0, 0, W, 360);
+
+  ctx.strokeStyle = "rgba(159,190,214,.2)";
+  ctx.lineWidth = 2;
+  for (let row = -1; row < 9; row++) {
+    const y = row * 48 + 12;
+    const offset = row % 2 ? 38 : 0;
+    for (let x = -60 + offset; x < W + 70; x += 76) {
+      ctx.beginPath();
+      ctx.moveTo(x - 19, y);
+      ctx.lineTo(x - 10, y - 16);
+      ctx.lineTo(x + 10, y - 16);
+      ctx.lineTo(x + 19, y);
+      ctx.lineTo(x + 10, y + 16);
+      ctx.lineTo(x - 10, y + 16);
+      ctx.closePath();
+      ctx.stroke();
+    }
+  }
+
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = "rgba(6,11,18,.9)";
+  ctx.beginPath();
+  ctx.moveTo(-20, 346);
+  ctx.quadraticCurveTo(120, 55, W / 2, 2);
+  ctx.quadraticCurveTo(W - 120, 55, W + 20, 346);
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(120,174,207,.7)";
+  ctx.beginPath();
+  ctx.moveTo(-20, 346);
+  ctx.quadraticCurveTo(120, 55, W / 2, 2);
+  ctx.quadraticCurveTo(W - 120, 55, W + 20, 346);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(123,158,188,.18)";
+  ctx.lineWidth = 3;
+  for (let x = -260; x <= W + 260; x += 240) {
+    ctx.beginPath();
+    ctx.moveTo(W / 2, 25);
+    ctx.lineTo(x, 340);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawGoal(x, side) {
   const isBlue = side === "blue";
   const goalX = isBlue ? 0 : W - WALL;
-  const goalColor = isBlue ? "#39d9ff" : "#ff9d38";
+  const goalColor = isBlue ? "#35bfff" : "#ff8747";
+  const backX = isBlue ? goalX : goalX + WALL;
   ctx.save();
   ctx.beginPath();
-  ctx.rect(goalX, GOAL_TOP, WALL, FLOOR - GOAL_TOP);
+  ctx.rect(goalX, GOAL_TOP, WALL, GOAL_BOTTOM - GOAL_TOP);
   ctx.clip();
-  const pocket = ctx.createLinearGradient(goalX, GOAL_TOP, goalX + WALL, FLOOR);
-  pocket.addColorStop(0, isBlue ? "rgba(57,217,255,.24)" : "rgba(255,157,56,.24)");
-  pocket.addColorStop(1, "rgba(4,11,20,.82)");
+  const pocket = ctx.createLinearGradient(goalX, GOAL_TOP, goalX + WALL, GOAL_BOTTOM);
+  pocket.addColorStop(0, isBlue ? "rgba(53,191,255,.25)" : "rgba(255,135,71,.25)");
+  pocket.addColorStop(1, "rgba(3,8,15,.94)");
   ctx.fillStyle = pocket;
-  ctx.fillRect(goalX, GOAL_TOP, WALL, FLOOR - GOAL_TOP);
-  ctx.strokeStyle = isBlue ? "rgba(127,225,255,.28)" : "rgba(255,190,126,.28)";
+  ctx.fillRect(goalX, GOAL_TOP, WALL, GOAL_BOTTOM - GOAL_TOP);
+  ctx.strokeStyle = isBlue ? "rgba(127,225,255,.3)" : "rgba(255,190,151,.3)";
   ctx.lineWidth = 1;
-  for (let y = GOAL_TOP + 18; y < FLOOR; y += 24) {
+  for (let y = GOAL_TOP + 16; y < GOAL_BOTTOM; y += 23) {
     ctx.beginPath();
     ctx.moveTo(goalX, y);
     ctx.lineTo(goalX + WALL, y);
     ctx.stroke();
   }
-  for (let xLine = goalX + 16; xLine < goalX + WALL; xLine += 18) {
+  for (let xLine = goalX + 16; xLine < goalX + WALL; xLine += 22) {
     ctx.beginPath();
     ctx.moveTo(xLine, GOAL_TOP);
-    ctx.lineTo(xLine, FLOOR);
+    ctx.lineTo(xLine, GOAL_BOTTOM);
     ctx.stroke();
   }
+
+  ctx.fillStyle = "rgba(3,8,15,.78)";
+  ctx.fillRect(backX - (isBlue ? 0 : 7), GOAL_TOP + 48, isBlue ? 9 : 9, GOAL_BOTTOM - GOAL_TOP - 96);
+  ctx.fillStyle = goalColor;
+  ctx.globalAlpha = .8;
+  ctx.fillRect(backX + (isBlue ? 7 : -2), GOAL_TOP + 58, 4, GOAL_BOTTOM - GOAL_TOP - 116);
   ctx.restore();
+
+  const frontX = isBlue ? WALL : W - WALL;
+  const left = isBlue ? 0 : W - WALL;
+  const right = left + WALL;
+  const radius = 54;
+  const tracePortal = () => {
+    ctx.beginPath();
+    if (isBlue) {
+      ctx.moveTo(frontX, GOAL_TOP + radius);
+      ctx.quadraticCurveTo(frontX, GOAL_TOP, frontX - radius, GOAL_TOP);
+      ctx.lineTo(left + radius, GOAL_TOP);
+      ctx.quadraticCurveTo(left, GOAL_TOP, left, GOAL_TOP + radius);
+      ctx.lineTo(left, GOAL_BOTTOM - radius);
+      ctx.quadraticCurveTo(left, GOAL_BOTTOM, left + radius, GOAL_BOTTOM);
+      ctx.lineTo(frontX - radius, GOAL_BOTTOM);
+      ctx.quadraticCurveTo(frontX, GOAL_BOTTOM, frontX, GOAL_BOTTOM - radius);
+      ctx.lineTo(frontX, GOAL_TOP + radius);
+    } else {
+      ctx.moveTo(frontX, GOAL_TOP + radius);
+      ctx.quadraticCurveTo(frontX, GOAL_TOP, frontX + radius, GOAL_TOP);
+      ctx.lineTo(right - radius, GOAL_TOP);
+      ctx.quadraticCurveTo(right, GOAL_TOP, right, GOAL_TOP + radius);
+      ctx.lineTo(right, GOAL_BOTTOM - radius);
+      ctx.quadraticCurveTo(right, GOAL_BOTTOM, right - radius, GOAL_BOTTOM);
+      ctx.lineTo(frontX + radius, GOAL_BOTTOM);
+      ctx.quadraticCurveTo(frontX, GOAL_BOTTOM, frontX, GOAL_BOTTOM - radius);
+      ctx.lineTo(frontX, GOAL_TOP + radius);
+    }
+    ctx.closePath();
+  };
 
   ctx.save();
   ctx.strokeStyle = goalColor;
   ctx.shadowColor = ctx.strokeStyle;
-  ctx.shadowBlur = 24;
-  ctx.lineWidth = 20;
-  ctx.beginPath();
-  if (isBlue) {
-    ctx.moveTo(WALL, GOAL_TOP);
-    ctx.lineTo(WALL, FLOOR);
-    ctx.lineTo(0, FLOOR);
-    ctx.moveTo(WALL, GOAL_TOP);
-    ctx.lineTo(0, GOAL_TOP);
-    ctx.lineTo(0, FLOOR);
-  } else {
-    ctx.moveTo(W - WALL, GOAL_TOP);
-    ctx.lineTo(W - WALL, FLOOR);
-    ctx.lineTo(W, FLOOR);
-    ctx.moveTo(W - WALL, GOAL_TOP);
-    ctx.lineTo(W, GOAL_TOP);
-    ctx.lineTo(W, FLOOR);
-  }
+  ctx.shadowBlur = 30;
+  ctx.lineWidth = 34;
+  tracePortal();
+  ctx.strokeStyle = "rgba(5,11,19,.96)";
+  ctx.stroke();
+  ctx.lineWidth = 21;
+  ctx.strokeStyle = goalColor;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "rgba(232,248,255,.88)";
+  tracePortal();
   ctx.stroke();
   ctx.restore();
 }
@@ -1623,13 +1796,15 @@ function drawGoal(x, side) {
 function drawEndWall(side) {
   const isBlue = side === "blue";
   const x = isBlue ? 0 : W - WALL;
-  const accent = isBlue ? "#39d9ff" : "#ff9d38";
+  const accent = isBlue ? "#35bfff" : "#ff8747";
   const wall = ctx.createLinearGradient(x, 0, x + WALL, 0);
-  wall.addColorStop(0, "#111e2a");
-  wall.addColorStop(.72, "#263747");
+  wall.addColorStop(0, "#0c1724");
+  wall.addColorStop(.72, "#1d3043");
   wall.addColorStop(1, "#435466");
   ctx.fillStyle = wall;
   ctx.fillRect(x, 18, WALL, GOAL_TOP - 18);
+  ctx.fillStyle = "#101923";
+  ctx.fillRect(x, GOAL_BOTTOM, WALL, FLOOR - GOAL_BOTTOM);
 
   ctx.strokeStyle = "rgba(210,230,245,.14)";
   ctx.lineWidth = 2;
@@ -1642,9 +1817,22 @@ function drawEndWall(side) {
   ctx.fillStyle = accent;
   ctx.globalAlpha = .78;
   ctx.fillRect(isBlue ? WALL - 8 : x, 20, 8, GOAL_TOP - 20);
+  ctx.fillRect(isBlue ? WALL - 8 : x, GOAL_BOTTOM, 8, FLOOR - GOAL_BOTTOM);
   ctx.globalAlpha = 1;
-  ctx.fillStyle = "rgba(2,8,14,.62)";
-  ctx.fillRect(isBlue ? WALL - 4 : x, GOAL_TOP - 5, 4, FLOOR - GOAL_TOP + 5);
+  ctx.fillStyle = "rgba(2,8,14,.72)";
+  ctx.fillRect(isBlue ? WALL - 4 : x, GOAL_TOP - 5, 4, GOAL_BOTTOM - GOAL_TOP + 10);
+
+  ctx.save();
+  ctx.globalAlpha = .24;
+  ctx.strokeStyle = "#b3c9d4";
+  ctx.lineWidth = 2;
+  for (let y = GOAL_BOTTOM + 18; y < FLOOR; y += 20) {
+    ctx.beginPath();
+    ctx.moveTo(x + 12, y);
+    ctx.lineTo(x + WALL - 12, y);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function drawHUD() {
